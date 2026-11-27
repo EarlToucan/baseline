@@ -1,0 +1,59 @@
+// Talking to the Django backend. Every request carries the sign-in cookie, and
+// every change carries the CSRF token Django asks for.
+
+export type User = { id: number; username: string; name: string; email: string; is_staff: boolean }
+export type Profile = {
+  id: number; owner: User; name: string; is_default: boolean; colours: Record<string, string>
+  moving_glass: boolean; filters: Record<string, string>; my_access: 'owner' | 'edit' | 'use'
+}
+export type Product = { id: number; code: string; name: string; archived: boolean }
+export type ProgrammeRow = {
+  code: string; product: string; workstream: string; activities: number; done: number
+  start: string | null; end: string | null; status: string; baseline_end: string | null
+  variance_days: number | null; flag: string
+}
+
+export class ApiError extends Error {
+  status: number
+  data: unknown
+  constructor(status: number, data: unknown) {
+    super((data as { detail?: string })?.detail ?? `Request failed (${status})`)
+    this.status = status
+    this.data = data
+  }
+}
+
+function csrfToken(): string {
+  return document.cookie.split('; ').find((c) => c.startsWith('csrftoken='))?.split('=')[1] ?? ''
+}
+
+export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = init.method ?? 'GET'
+  const res = await fetch(`/api/${path}`, {
+    method,
+    credentials: 'same-origin',
+    headers: {
+      Accept: 'application/json',
+      ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(method !== 'GET' ? { 'X-CSRFToken': csrfToken() } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  })
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, data)
+  return data as T
+}
+
+/** Lists come back in pages of 200; this follows them to the end. */
+export async function apiAll<T>(path: string): Promise<T[]> {
+  const out: T[] = []
+  let offset = 0
+  for (;;) {
+    const sep = path.includes('?') ? '&' : '?'
+    const page = await api<{ results: T[]; next: string | null }>(`${path}${sep}limit=200&offset=${offset}`)
+    out.push(...page.results)
+    if (!page.next) return out
+    offset += page.results.length
+  }
+}
