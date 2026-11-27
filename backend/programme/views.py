@@ -9,7 +9,7 @@ from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
 from . import live, services
-from .models import Activity, AppSettings, Feedback, Product, Profile, ProfileShare, Workstream
+from .models import Activity, AppSettings, Feedback, Product, Profile, ProfileShare, User, Workstream
 from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer,
                           FeedbackSerializer, ProductSerializer, ProfileSerializer,
                           ProfileShareSerializer, UserSerializer, WorkstreamSerializer)
@@ -56,6 +56,13 @@ def me(request):
     if not request.user.profiles.exists():
         Profile.objects.create(owner=request.user, name="My view", is_default=True)
     return Response({"user": UserSerializer(request.user).data})
+
+
+@api_view(["GET"])
+def users(request):
+    """Everyone who can sign in, so a profile can be shared with them. Names only."""
+    return Response([{"id": u.pk, "username": u.username, "name": u.get_full_name() or u.username}
+                     for u in User.objects.filter(is_active=True).order_by("first_name", "username")])
 
 
 @api_view(["GET", "PATCH"])
