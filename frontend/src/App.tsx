@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import CssBaseline from '@mui/material/CssBaseline'
-import Typography from '@mui/material/Typography'
 import { ThemeProvider } from '@mui/material/styles'
 import { api, type Profile, type ProgrammeRow, type User } from './api'
 import { withStandard, type Colours } from './colours'
@@ -19,6 +18,7 @@ import TopBar from './components/TopBar'
 import { usePortfolio } from './pages/Portfolio'
 import { useProducts } from './pages/Products'
 import { useExport } from './pages/Export'
+import { useSettings } from './pages/Settings'
 import type { Editor } from './components/ActivityTable'
 
 const ORDER: PageKey[] = ['portfolio', 'product', 'export']
@@ -30,17 +30,11 @@ function fromHash(): number {
   return h === 'settings' ? SETTINGS : ORDER.indexOf(h as PageKey) + 1
 }
 
-function Coming({ what }: { what: string }) {
-  return (
-    <Box sx={{ p: 4, color: 'text.secondary' }}>
-      <Typography variant="mono">{what} is built in the next pull request.</Typography>
-    </Box>
-  )
-}
-
 export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined)
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [using, setUsing] = useState<number | null>(() => { try { return Number(localStorage.getItem('baseline.profile')) || null } catch { return null } })
+  const [preview, setPreview] = useState<{ colours: Colours; glass: boolean } | null>(null) // unsaved Settings colours
   const [rows, setRows] = useState<ProgrammeRow[]>([])
   const [at, setAt] = useState(fromHash)
   const [before, setBefore] = useState(HOME)
@@ -49,7 +43,10 @@ export default function App() {
   const [openProduct, setOpenProduct] = useState<number | null>(null) // the product the Products page shows
   const [here, setHere] = useState<Record<number, { user: Editor; activity: number | null }>>({}) // others on that product
 
-  const colours: Colours = withStandard(profile?.colours as Partial<Colours>)
+  // The profile in use: the one picked in Settings (remembered on this device), else my own default.
+  const profile = profiles.find((p) => p.id === using) ?? profiles.find((p) => p.my_access === 'owner' && p.is_default) ?? null
+  const useProfile = (id: number) => { setUsing(id); try { localStorage.setItem('baseline.profile', String(id)) } catch { /* private window */ } }
+  const colours: Colours = preview?.colours ?? withStandard(profile?.colours as Partial<Colours>)
   const colourKey = JSON.stringify(colours)
   const theme = useMemo(() => makeTheme(JSON.parse(colourKey)), [colourKey])
 
@@ -57,13 +54,14 @@ export default function App() {
   useEffect(() => {
     api<{ user: User | null }>('me/').then((r) => setUser(r.user)).catch(() => setUser(null))
   }, [])
+  // me/ first: it makes the default profile on someone's very first visit.
+  const loadProfiles = useCallback(() => { api('me/').then(() => api<Profile[]>('profiles/')).then(setProfiles).catch(() => {}) }, [])
   const loadProgramme = useCallback(() => { api<ProgrammeRow[]>('programme/').then(setRows).catch(() => {}) }, [])
   useEffect(() => {
     if (!user) return
-    // me/ first: it makes the default profile on someone's very first visit.
-    api('me/').then(() => api<Profile[]>('profiles/')).then((ps) => setProfile(ps.find((p) => p.my_access === 'owner' && p.is_default) ?? null))
+    loadProfiles()
     loadProgramme()
-  }, [user, loadProgramme])
+  }, [user, loadProgramme, loadProfiles])
 
   // Live: one connection for the whole app. Any change refreshes the home page counts
   // and the open pages. While the Products page is open it also listens to that product,
@@ -90,6 +88,7 @@ export default function App() {
   useEffect(() => { mine.current = { product: watching, activity: null, others: new Set() } }, [watching])
 
   const go = useCallback((k: number) => {
+    if (k !== SETTINGS) setPreview(null) // leaving Settings drops unsaved colours
     setPop(null)
     setAt(k)
     history.replaceState(null, '', k === HOME ? location.pathname : `#${k === SETTINGS ? 'settings' : ORDER[k - 1]}`)
@@ -111,6 +110,10 @@ export default function App() {
   })
 
   const exportPage = useExport({ on: !!user, tick, profile })
+  const settingsPage = useSettings({
+    on: !!user, open: at === SETTINGS, tick, user: user ?? null, profiles, active: profile,
+    onUse: useProfile, reloadProfiles: loadProfiles, onPreview: setPreview,
+  })
 
   // The gear toggles: a second click closes Settings and goes back to where you were.
   const gear = () => { if (at === SETTINGS) go(before); else { setBefore(at); go(SETTINGS) } }
@@ -118,7 +121,7 @@ export default function App() {
   const signOut = async () => {
     await api('logout/', { method: 'POST' }).catch(() => {})
     setUser(null)
-    setProfile(null)
+    setProfiles([])
     setPop(null)
   }
 
@@ -153,8 +156,9 @@ export default function App() {
         <Carousel
           at={at}
           onGo={go}
-          wall={<BrillianceWall glass={profile?.moving_glass ?? true} />}
-          settings={<Coming what="Settings" />}
+          wall={<BrillianceWall glass={preview?.glass ?? profile?.moving_glass ?? true} />}
+          settings={settingsPage.body}
+          settingsActions={settingsPage.actions}
           pages={pages}
         />
         {pop === 'profile' && <ProfileMenu user={user} onClose={() => setPop(null)} onSignOut={signOut} />}
