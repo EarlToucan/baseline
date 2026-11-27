@@ -1,0 +1,120 @@
+"""Saving, history, clashes, profiles and sharing, through the API the screens will use."""
+
+from datetime import date
+
+import pytest
+from rest_framework.test import APIClient
+
+from programme.models import Activity, ActivityHistory, Product, Profile, User, Workstream
+
+pytestmark = pytest.mark.django_db
+
+
+def client_for(user):
+    c = APIClient()
+    c.force_authenticate(user)
+    return c
+
+
+@pytest.fixture
+def james():
+    return User.objects.create_user("james", first_name="James", last_name="M", is_staff=True)
+
+
+@pytest.fixture
+def sam():
+    return User.objects.create_user("sam", first_name="Sam", last_name="K")
+
+
+@pytest.fixture
+def product():
+    p = Product.objects.create(code="P1", name="Resourcing App")
+    Activity.objects.create(product=p, code="P1-01", name="Planning", status="In progress",
+                            start=date(2026, 11, 1), end=date(2026, 12, 11),
+                            baseline_end=date(2026, 12, 11), on_roadmap=True)
+    return p
+
+
+def test_signed_out_people_see_nothing():
+    assert APIClient().get("/api/products/").status_code == 403
+
+
+def test_new_activity_gets_the_next_code_and_a_history_row(james, product):
+    ws = Workstream.objects.create(name="Refactor")
+    r = client_for(james).post("/api/activities/", {
+        "product": product.pk, "workstream": ws.pk, "name": "Build", "status": "Not started",
+        "start": "2026-12-01", "end": "2026-12-18", "baseline_end": "2026-12-18", "on_roadmap": True,
+    }, format="json")
+    assert r.status_code == 201, r.data
+    assert r.data["code"] == "P1-02" and r.data["flag"] == "On track"
+    assert ActivityHistory.objects.get(activity_id=r.data["id"]).changed_by == james
+
+
+def test_edit_records_who_changed_what(james, product):
+    a = product.activities.get()
+    r = client_for(james).patch(f"/api/activities/{a.pk}/", {"end": "2026-12-18", "version": 1}, format="json")
+    assert r.status_code == 200 and r.data["version"] == 2 and r.data["variance_days"] == -5
+    h = ActivityHistory.objects.get(activity=a)
+    assert h.changes == {"end": ["2026-12-11", "2026-12-18"]} and h.changed_by == james
+
+
+def test_two_people_editing_at_once_cannot_overwrite_each_other(james, sam, product):
+    a = product.activities.get()
+    assert client_for(james).patch(f"/api/activities/{a.pk}/", {"owner": "JM", "version": 1},
+                                   format="json").status_code == 200
+    r = client_for(sam).patch(f"/api/activities/{a.pk}/", {"owner": "SK", "version": 1}, format="json")
+    assert r.status_code == 409 and r.data["current"]["owner"] == "JM"
+    a.refresh_from_db()
+    assert a.owner == "JM"
+
+
+def test_deleting_a_product_archives_it(james, product):
+    assert client_for(james).delete(f"/api/products/{product.pk}/").status_code == 204
+    product.refresh_from_db()
+    assert product.archived and product.activities.count() == 1
+
+
+def test_only_admins_change_app_settings(james, sam):
+    assert client_for(sam).patch("/api/settings/", {"fy_start_month": 4}, format="json").status_code == 403
+    r = client_for(james).patch("/api/settings/", {"fy_start_month": 4}, format="json")
+    assert r.status_code == 200 and r.data["fy_start_month"] == 4
+
+
+def test_everyone_gets_a_default_profile(sam):
+    client_for(sam).get("/api/me/")
+    assert Profile.objects.get(owner=sam).is_default
+
+
+def test_sharing_a_profile_to_use_or_edit(james, sam):
+    p = Profile.objects.create(owner=james, name="Board view", filters={"product": "Chronos"})
+    jc, sc = client_for(james), client_for(sam)
+    assert [x["name"] for x in sc.get("/api/profiles/").data] == []
+
+    assert jc.post(f"/api/profiles/{p.pk}/share/", {"user": sam.pk}, format="json").status_code == 200
+    seen = sc.get("/api/profiles/").data
+    assert seen[0]["name"] == "Board view" and seen[0]["my_access"] == "use"
+    assert sc.patch(f"/api/profiles/{p.pk}/", {"name": "Mine"}, format="json").status_code == 403
+
+    copy = sc.post(f"/api/profiles/{p.pk}/copy/", {}, format="json").data
+    assert copy["owner"]["username"] == "sam" and copy["filters"] == {"product": "Chronos"}
+
+    jc.post(f"/api/profiles/{p.pk}/share/", {"user": sam.pk, "can_edit": True}, format="json")
+    assert sc.patch(f"/api/profiles/{p.pk}/", {"name": "Board v2"}, format="json").status_code == 200
+    assert sc.post(f"/api/profiles/{p.pk}/share/", {"user": james.pk}, format="json").status_code == 403
+
+    jc.delete(f"/api/profiles/{p.pk}/share/", {"user": sam.pk}, format="json")
+    assert [x["name"] for x in sc.get("/api/profiles/").data] == ["Board view (copy)"]
+
+
+def test_only_admins_share_with_everyone(james, sam):
+    r = client_for(sam).post("/api/profiles/", {"name": "All", "shared_with_everyone": True}, format="json")
+    assert r.status_code == 400
+    r = client_for(james).post("/api/profiles/", {"name": "Standard", "shared_with_everyone": True}, format="json")
+    assert r.status_code == 201
+    assert [x["name"] for x in client_for(sam).get("/api/profiles/").data] == ["Standard"]
+
+
+def test_csv_download(james, product):
+    r = client_for(james).get("/api/export.csv")
+    assert r["Content-Type"].startswith("text/csv")
+    assert r.content.decode().splitlines()[1].startswith("P1-01,Resourcing App,,Planning")

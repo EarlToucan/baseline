@@ -1,0 +1,150 @@
+"""The work behind the pages: roll-ups, the Figma CSV, and saving with history."""
+
+import csv
+import io
+from datetime import date
+
+from django.db import transaction
+from django.db.models import F
+
+from . import live, rules
+from .models import Activity, ActivityHistory, AppSettings, Product
+
+# The Figma Export sheet's columns. Do not change: the CSV must match exactly.
+CSV_COLUMNS = [
+    "id", "product", "workstream", "activity", "owner", "type", "status", "start", "end",
+    "baseline_end", "variance_days", "flag", "start_quarter", "end_quarter", "start_week",
+    "duration_weeks", "status_colour",
+]
+
+ALL = "All"
+DEFAULT_FILTERS = {"include": "Roadmap items only", "product": ALL, "workstream": ALL,
+                   "status": ALL, "type": ALL, "flag": ALL, "from": None, "to": None}
+
+
+def _iso(d):
+    return d.isoformat() if d else ""
+
+
+def _as_date(v):
+    if v in (None, ""):
+        return None
+    return v if isinstance(v, date) else date.fromisoformat(str(v))
+
+
+def activities():
+    """Every live activity, in spreadsheet order, in one query."""
+    return Activity.objects.select_related("product", "workstream").filter(product__archived=False)
+
+
+def row(a: Activity, s: AppSettings, today: date, colours: dict):
+    """One activity as a Figma Export row."""
+    var = a.variance_days()
+    return {
+        "id": a.code, "product": a.product.name,
+        "workstream": a.workstream.name if a.workstream else "",
+        "activity": a.name, "owner": a.owner, "type": a.type, "status": a.status,
+        "start": _iso(a.start), "end": _iso(a.end), "baseline_end": _iso(a.baseline_end),
+        "variance_days": "" if var is None else var,
+        "flag": a.flag(today),
+        "start_quarter": rules.quarter(a.start, s.fy_start_month),
+        "end_quarter": rules.quarter(a.end, s.fy_start_month),
+        "start_week": _blank(rules.start_week(a.start, a.end, s.timeline_start)),
+        "duration_weeks": _blank(rules.duration_weeks(a.start, a.end)),
+        "status_colour": rules.status_colour(a.type, a.status, colours),
+        "_on_roadmap": a.on_roadmap, "_start": a.start, "_end": a.end,
+    }
+
+
+def _blank(v):
+    return "" if v is None else v
+
+
+def export_rows(filters=None):
+    """The Figma Export sheet: every activity that passes the Export Filters."""
+    f = {**DEFAULT_FILTERS, **(filters or {})}
+    s = AppSettings.get()
+    today, colours = s.today(), s.all_colours()
+    frm, to = _as_date(f["from"]), _as_date(f["to"])
+    out = []
+    for a in activities():
+        r = row(a, s, today, colours)
+        keep = (
+            a.name
+            and (f["include"] == "All items" or a.on_roadmap)
+            and f["product"] in (ALL, r["product"])
+            and f["workstream"] in (ALL, r["workstream"])
+            and f["status"] in (ALL, r["status"])
+            and f["type"] in (ALL, r["type"])
+            and f["flag"] in (ALL, r["flag"])
+            and (frm is None or (a.end is not None and a.end >= frm))
+            and (to is None or (a.start is not None and a.start <= to))
+        )
+        if keep:
+            out.append({k: r[k] for k in CSV_COLUMNS})
+    return out
+
+
+def export_csv(filters=None) -> str:
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\r\n")
+    w.writeheader()
+    w.writerows(export_rows(filters))
+    return buf.getvalue()
+
+
+def programme():
+    """The Programme tab: one row per product and workstream."""
+    s = AppSettings.get()
+    today = s.today()
+    by_product = {}
+    for a in activities():
+        by_product.setdefault(a.product, []).append({
+            "workstream": a.workstream.name if a.workstream else "", "name": a.name,
+            "status": a.status, "start": a.start, "end": a.end,
+            "baseline_end": a.baseline_end, "on_roadmap": a.on_roadmap,
+        })
+    out = []
+    for p in Product.objects.filter(archived=False):
+        for r in rules.rollup(by_product.get(p, []), today):
+            out.append({"code": p.code, "product": p.name, **r})
+    return out
+
+
+class VersionClash(Exception):
+    """Someone else saved this activity first."""
+
+    def __init__(self, current):
+        self.current = current
+
+
+@transaction.atomic
+def save_activity(activity: Activity, data: dict, user, expected_version=None):
+    """Create or update an activity: checks the version, writes history, tells open pages."""
+    is_new = activity.pk is None
+    if not is_new:
+        current = Activity.objects.select_for_update().get(pk=activity.pk)
+        if expected_version is not None and current.version != expected_version:
+            raise VersionClash(current)
+        before = current.snapshot()
+    for k, v in data.items():
+        setattr(activity, k, v)
+    if is_new:
+        if not activity.code:
+            activity.code = activity.product.next_activity_code()
+        activity.save()
+        changes = {k: [None, _json(v)] for k, v in activity.snapshot().items() if v not in (None, "")}
+    else:
+        Activity.objects.filter(pk=activity.pk).update(version=F("version") + 1)
+        activity.version = current.version + 1
+        activity.save(update_fields=[*data.keys()] if data else None)
+        after = activity.snapshot()
+        changes = {k: [_json(before[k]), _json(after[k])] for k in after if before[k] != after[k]}
+    if changes:
+        ActivityHistory.objects.create(activity=activity, changed_by=user, changes=changes)
+    transaction.on_commit(lambda: live.activity_changed(activity, "created" if is_new else "updated"))
+    return activity
+
+
+def _json(v):
+    return v.isoformat() if isinstance(v, date) else v
