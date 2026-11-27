@@ -1,3 +1,80 @@
 # Baseline
 
-Programme and portfolio planning, replacing the Programme Template spreadsheet. The code arrives through pull requests.
+Baseline turns the Programme Template spreadsheet into a web app: products, activities, baselines, flags, Gantt charts, a portfolio roll-up and the Figma CSV export. Everyone sees changes live, and each person keeps their own profiles, which they can share.
+
+This first part is the **backend**: the database, the spreadsheet's rules, the API the screens will use, and live updates. The screens come next (step 3).
+
+## What's where
+
+| Path | What it is |
+| --- | --- |
+| `backend/programme/models.py` | The nine tables from the [database plan](https://claude.ai/artifact/FUnJcKECtpeF5PsR4tbdB3) |
+| `backend/programme/rules.py` | The spreadsheet formulas in Python: variance, flags, quarters, weeks, colours, roll-up |
+| `backend/programme/services.py` | Programme roll-up, Figma CSV, and saving an activity (version check, history, live note) |
+| `backend/programme/spreadsheet.py` | Importing the .xlsx, and checking Baseline's answers against Excel's |
+| `backend/programme/consumers.py`, `live.py` | Live updates over WebSockets, and who-is-here |
+| `backend/programme/views.py`, `urls.py` | The API |
+| `backend/programme/tests/` | The tests, including the real template as a fixture |
+
+## Run it on your laptop
+
+You need Python 3.12 or newer.
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py import_spreadsheet "programme/tests/fixtures/programme_template.xlsx"
+python manage.py createsuperuser                      # your own sign-in, for now
+daphne config.asgi:application
+```
+
+Then open http://localhost:8000/admin/ to see the data, and http://localhost:8000/api/ for the API (sign in through the admin page first).
+
+With no settings it uses a small SQLite file, which is fine for trying it out. To use PostgreSQL, like Azure will, run `docker compose up -d` and set `DATABASE_URL` (see below).
+
+## Run the tests
+
+```bash
+cd backend
+pytest
+```
+
+The most important test is `test_every_value_matches_excel`. It imports the template and compares every variance, flag, Programme row and Figma Export row with the values Excel saved in the file. GitHub runs all the tests on PostgreSQL for every pull request.
+
+## API
+
+| Address | What it does |
+| --- | --- |
+| `GET /api/me/` | Who is signed in (creates their first profile) |
+| `/api/products/`, `/api/workstreams/` | List, add, change. Deleting a product archives it |
+| `/api/activities/?product=1` | List, add, change. Send the `version` you loaded; if someone saved first you get 409 and their version |
+| `GET /api/activities/7/history/` | Who changed what, and when |
+| `GET /api/programme/` | The Programme tab |
+| `GET /api/export/`, `GET /api/export.csv` | The Figma Export rows and CSV. Filters: `include`, `product`, `workstream`, `status`, `type`, `flag`, `from`, `to` |
+| `/api/settings/` | The Settings tab (admins change it) |
+| `/api/profiles/` | My profiles, plus ones shared with me or everyone. `POST .../copy/`, `POST/DELETE .../share/` |
+| `/api/feedback/` | The feedback button |
+| `ws://.../ws/live/` | Live updates: send `{"action": "watch", "products": [1]}` and receive a note when anything changes |
+
+## Settings (environment variables)
+
+| Name | What it's for | Example |
+| --- | --- | --- |
+| `DATABASE_URL` | PostgreSQL connection. Blank uses SQLite | `postgres://user:pass@host:5432/baseline` |
+| `DATABASE_SSLMODE` | `require` on Azure | `require` |
+| `REDIS_URL` | Passes live notes between copies of the app. Blank is fine on one laptop | `redis://localhost:6379/0` |
+| `DJANGO_SECRET_KEY` | Signs sign-in cookies. Must be secret in production | a long random string |
+| `DJANGO_DEBUG` | `0` in production | `0` |
+| `DJANGO_ALLOWED_HOSTS` | The web address(es) it answers on | `baseline.example.com` |
+
+## Where Azure plugs in
+
+Nothing in the code changes; only the settings above do.
+
+1. **Azure Database for PostgreSQL (Flexible Server)**: create a database and put its address in `DATABASE_URL`, with `DATABASE_SSLMODE=require`. Daily backups and point-in-time restore are built in.
+2. **Azure App Service (Linux, Python)**: runs the app with the start command `daphne -b 0.0.0.0 -p 8000 config.asgi:application`. Turn on **Web sockets** in its configuration. Add copies (scale out) as users grow.
+3. **Azure Cache for Redis**: needed once there is more than one copy of the app. Put its address in `REDIS_URL`. For very large numbers of open pages, Azure Web PubSub can take over holding the connections.
+4. **Azure Key Vault**: holds `DJANGO_SECRET_KEY` and the database password. App Service reads them as settings.
+5. **Microsoft Entra ID**: single sign-on replaces the local passwords, and an Entra group can decide who is an admin. This gets added with the screens.
