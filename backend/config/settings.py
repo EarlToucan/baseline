@@ -18,6 +18,7 @@ def env(name, default=None):
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-not-secret")
 DEBUG = env("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+CSRF_TRUSTED_ORIGINS = env("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
 
 INSTALLED_APPS = [
     "daphne",
