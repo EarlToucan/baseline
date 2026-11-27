@@ -1,0 +1,20 @@
+from django.urls import path
+from rest_framework.routers import DefaultRouter
+
+from . import views
+
+router = DefaultRouter()
+router.register("products", views.ProductViewSet, basename="product")
+router.register("workstreams", views.WorkstreamViewSet, basename="workstream")
+router.register("activities", views.ActivityViewSet, basename="activity")
+router.register("profiles", views.ProfileViewSet, basename="profile")
+router.register("feedback", views.FeedbackViewSet, basename="feedback")
+
+urlpatterns = [
+    path("me/", views.me),
+    path("settings/", views.app_settings),
+    path("programme/", views.programme),
+    path("export/", views.export_preview),
+    path("export.csv", views.export_csv),
+    *router.urls,
+]

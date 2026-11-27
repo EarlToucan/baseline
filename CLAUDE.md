@@ -1,0 +1,83 @@
+# Project context for Claude
+
+Claude reads this file at the start of every session, so keep it short and current. When James gives feedback that should apply from now on, it becomes a rule here (see "Rules from feedback").
+
+## What this is
+
+A proof of concept that turns the Programme Template spreadsheet into a web app: products, activities, baselines, flags, a per-product and portfolio Gantt, and a Figma CSV export. Single user (James) for now. Name: Baseline (chosen by James, 27 Nov).
+
+## Stack
+
+- Frontend: React + TypeScript (Vite) with Material UI (MUI) v9. Every screen is built from MUI components, styled only through theme.ts (no one-off colours or fonts in components). Custom pieces such as the Gantt chart are built from MUI primitives (Box, Stack) using theme tokens.
+- Backend: Django + Django REST Framework in `backend/`, Django Channels for live updates. PostgreSQL when `DATABASE_URL` is set (Azure Database for PostgreSQL in production); SQLite when it isn't, so it runs with no setup.
+- Database plan: https://claude.ai/artifact/FUnJcKECtpeF5PsR4tbdB3. Spreadsheet formulas live in `backend/programme/rules.py`; nothing calculated is stored.
+- Built Azure-ready: all settings from environment variables, nothing machine-specific in code.
+
+## Commands
+
+All from `backend/`:
+- Install: `pip install -r requirements.txt`
+- Set up the database: `python manage.py migrate`
+- Load the spreadsheet (empty database only): `python manage.py import_spreadsheet "path/to/Programme Template.xlsx"`
+- Run backend: `daphne config.asgi:application` (serves the API and the live-update WebSocket on port 8000)
+- Run tests: `pytest` (add `DATABASE_URL=postgres://...` to run them on PostgreSQL, as CI does)
+- Run frontend: TBD (step 3)
+- Screenshot check: TBD (Playwright, desktop and phone, light and dark)
+
+## Non-negotiables
+
+- The CSV export matches the spreadsheet's "Figma Export" sheet exactly: 17 columns, same names, same order, same formats.
+- Calculations match the Excel formulas exactly (working-day variance, the five flags, quarters, week numbers, roadmap roll-up), quirks included. `test_every_value_matches_excel` imports the template and compares every value with what Excel saved; it must always pass.
+- Every activity save goes through `services.save_activity`: it checks the version (no lost edits), writes history and sends the live-update note.
+- Status colours are the Settings sheet hex values (#BEDAE5, #3F32F1, #05E560, #FF2929, #BE02F8). They are also the company brand primaries.
+
+## Design
+
+- Palette: https://claude.ai/artifact/7wxLzHHBwwFjJZyYXCqKXb (ice #F2F8FA paper, navy #192D38 ink, slate #5A6D7A, lime #B9FF00 for "now").
+- Brilliance arcs: hard-edged concentric steps #B9FF00 #94CE0D #7BAE16 #537924 #39572D on navy. Decoration only, never on data.
+- Layout: hairline-ruled Swiss grid (inspired by grids.obys.agency). Rules, not cards and shadows.
+- Font: Inter Tight as a stand-in. The brand font Bienvenue gets added after the POC.
+- Logo (chosen 27 Nov, version L11): BASELINE in caps, letters opened up (+8% tracking), cut horizontally through the middle. BASE stays whole; the top half of LINE sits 15% of a letter ahead. A line runs from the B to 150% of the word width. Page: https://claude.ai/artifact/Uwqy5KNUCv2RsZC2jsQk5G
+- The logo line colour follows the current page (`logoLine` in theme.ts): Home = Not started blue, Portfolio = In progress, Product = Milestone purple, Export = Completed green, Settings = Lime. Red is never a page colour; it's kept for warnings.
+- Top bar (agreed 27 Nov): logo top left (click goes home), its line runs to the right edge. On the line, left to right: feedback, sun/moon toggle (one button, not a slider), settings gear, profile. No page links and no date in the bar. Version label under the line on the right.
+- Each destination has one place to reach it. Settings lives only in the gear.
+- Base background is Paper white (#FFFFFF). The dark theme is Deep navy (#12222B) with Sky (#BEDAE5) text. The top bar is slim: logo left, four buttons on top of the line at the right, version label under the line. About 44px tall.
+- Screen space is precious: elements must earn their place. Navigation is a true vertical carousel: every page is a full-size panel in one stack, and choosing a page slides the stack so the page arrives at its final size (no morphing). Other pages show as thin tabs (a quarter of the bar height), passed ones at the top and upcoming ones at the bottom. Tabs fade out fast when you leave and back in after the slide.
+- Users will choose their own background colour (a setting per user). Options come only from the palette.
+- Must look bespoke, never generic or templated, even though it's built on MUI. Override MUI defaults through the theme (pill buttons, square paper, rules not shadows).
+
+## Figma
+
+- theme.ts is the single source of truth. Its tokens are mirrored as Figma variables with the same names.
+- Screens are pushed to Figma as editable frames with the Figma connector. Component names match MUI names (Button, Chip, AppBar, Table) so they line up with the MUI for Figma kit.
+- Don't rely on the Material UI Sync plugin. MUI suspended it in 2024.
+
+## How we work
+
+- Design history: before starting a new concept, freeze the current one into /mnt/project-files/design-evolution/concept-N/ (wireframes.html plus PNGs of every page at 1280/820/390, 2x) and add a row to its README. James copies these into a "Design evolution" page in Figma.
+- Versions: design concepts are labelled "Concept 1", "Concept 2" and so on, shown in the top bar. Once real releases start, switch to semantic versions (v1.0.0: major.minor.patch), set from the release tag.
+
+1. Plan first: describe the change and get James's OK before writing code.
+2. Check your own work before showing it: run the tests, take screenshots, and fix what you see (aim for 2 to 3 passes).
+3. One branch and one pull request per change, with a plain-English summary of what changed and why.
+4. Log every piece of feedback in FEEDBACK.md. If it's a lasting preference, add it below as a rule too.
+
+## Rules from feedback
+
+- Agree a low-fi wireframe before building any page: https://claude.ai/artifact/X8E6yUfbfmoHR4qzWWAA9U
+- Every page works at desktop (1280), tablet (820) and phone (390). Tables lose low-priority columns on tablet and become cards on phone.
+- Landing page keeps the Obys Grids feel (hairline rules, numbered index), but the giant wordmark and column grid have been replaced by the brilliance wall.
+- Explain things plainly. James is learning how his developers work, so say what you're doing and why.
+- Use the Ponytail skill at "lite" level for backend code only, not for design work.
+- Name ideas should feel like programme, portfolio, roadmap or Gantt tools.
+- The landing page fits on exactly one screen on every device: top bar, brilliance wall (which stretches to fill) and the index rows. No intro blocks, tagline bar or separate call to action. (27 Nov)
+- Animated visuals only run while someone interacts with them, stop when idle, respect reduced motion, and are built on the GPU (WebGL shader) in the real app, not as SVG filters. (27 Nov)
+- Settings is a half-height panel above the home page in the carousel. The gear is the only way in; Done, the logo or a click on the dimmed area below closes it. The home page never scrolls. Feedback is a popup; profile is a drop-down with Admin, User guide, SharePoint and Log out. (27 Nov)
+- Every icon button toggles: a second click closes what the first opened (gear, feedback, profile). (27 Nov)
+- Protect screen space: a page's filters, actions and headline stats share its title bar; no separate filter or summary rows. (27 Nov)
+- Lists show everything by default (all products), with filters to narrow. (27 Nov)
+- Default colours: Deep navy #12222B, Sky #BEDAE5 text, lime #B9FF00 for actions and today, status colours for bars and flags (in progress #7D74FF on dark, completed #05E560, not started Sky, milestone #D77BFF, behind #FF2929). (27 Nov)
+- Page colours: Portfolio Sky #BEDAE5 (navy text; no line between it and the wall), Products blue #3F32F1 (white text), Export lime #B9FF00. Used to fill each page's home row, page bar and thin tab. (27 Nov)
+- The landing wall scales with the monitor: band height follows screen width, capped by the height available; always fills the screen without stretching. Check large monitors (1920+) as well as laptop, tablet and phone. (27 Nov)
+- The dark colour version is the standard look. No light/dark button; people change any colour (background, text, action, page and status colours) in Settings > Colours, from the palette's standard colours or a custom one. Text on a coloured surface is chosen automatically (navy or white) for contrast. (27 Nov)
+- Thin carousel tabs grow to a full bar on hover and slide to their page on click; neighbouring tabs stay thin and move out of the way. (27 Nov)
