@@ -1,0 +1,193 @@
+from django.db.models import Q
+from django.http import HttpResponse
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action, api_view
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.response import Response
+
+from . import live, services
+from .models import Activity, AppSettings, Feedback, Product, Profile, ProfileShare, Workstream
+from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer,
+                          FeedbackSerializer, ProductSerializer, ProfileSerializer,
+                          ProfileShareSerializer, UserSerializer, WorkstreamSerializer)
+
+
+class AdminCanChange(BasePermission):
+    """Everyone can read; only admins change shared settings."""
+
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or request.user.is_staff
+
+
+@api_view(["GET"])
+def me(request):
+    """Who I am, and my profiles (a default one is made on first visit)."""
+    if not request.user.profiles.exists():
+        Profile.objects.create(owner=request.user, name="My view", is_default=True)
+    return Response({"user": UserSerializer(request.user).data})
+
+
+@api_view(["GET", "PATCH"])
+def app_settings(request):
+    s = AppSettings.get()
+    if request.method == "PATCH":
+        if not request.user.is_staff:
+            raise PermissionDenied("Only admins can change app settings.")
+        ser = AppSettingsSerializer(s, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        if "colours" in request.data:
+            s.colours = request.data["colours"]
+            s.save(update_fields=["colours"])
+        live.send(live.PROGRAMME, {"event": "settings.updated"})
+    return Response(AppSettingsSerializer(s).data)
+
+
+class ProductViewSet(viewsets.ModelViewSet):
+    serializer_class = ProductSerializer
+    queryset = Product.objects.all()
+
+    def perform_create(self, serializer):
+        live.product_changed(serializer.save(), "created")
+
+    def perform_update(self, serializer):
+        live.product_changed(serializer.save(), "updated")
+
+    def destroy(self, request, *args, **kwargs):
+        """Products are archived, never deleted."""
+        p = self.get_object()
+        p.archived = True
+        p.save(update_fields=["archived"])
+        live.product_changed(p, "archived")
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WorkstreamViewSet(viewsets.ModelViewSet):
+    serializer_class = WorkstreamSerializer
+    queryset = Workstream.objects.all()
+
+
+class ActivityViewSet(viewsets.ModelViewSet):
+    serializer_class = ActivitySerializer
+
+    def get_queryset(self):
+        qs = Activity.objects.select_related("workstream")
+        if p := self.request.query_params.get("product"):
+            qs = qs.filter(product_id=p)
+        return qs
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "today": AppSettings.get().today()}
+
+    def perform_create(self, serializer):
+        serializer.instance = services.save_activity(Activity(), serializer.validated_data, self.request.user)
+
+    def update(self, request, *args, **kwargs):
+        """Send the version you loaded. If someone saved in between you get 409 and their version."""
+        activity = self.get_object()
+        ser = self.get_serializer(activity, data=request.data, partial=kwargs.get("partial", False))
+        ser.is_valid(raise_exception=True)
+        expected = request.data.get("version")
+        try:
+            services.save_activity(activity, ser.validated_data, request.user,
+                                   expected_version=int(expected) if expected is not None else None)
+        except services.VersionClash as clash:
+            return Response({"detail": "Someone else saved this activity first.",
+                             "current": self.get_serializer(clash.current).data},
+                            status=status.HTTP_409_CONFLICT)
+        return Response(self.get_serializer(activity).data)
+
+    def destroy(self, request, *args, **kwargs):
+        a = self.get_object()
+        a.delete()
+        live.activity_changed(a, "deleted")
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True)
+    def history(self, request, pk=None):
+        return Response(ActivityHistorySerializer(self.get_object().history.all(), many=True).data)
+
+
+class ProfileViewSet(viewsets.ModelViewSet):
+    """My profiles, ones shared with me, and ones shared with everyone."""
+
+    serializer_class = ProfileSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        u = self.request.user
+        return (Profile.objects.filter(Q(owner=u) | Q(shares__user=u) | Q(shared_with_everyone=True))
+                .distinct().select_related("owner").prefetch_related("shares"))
+
+    def perform_create(self, serializer):
+        serializer.save(owner=self.request.user)
+
+    def perform_update(self, serializer):
+        p, u = serializer.instance, self.request.user
+        if p.owner_id != u.pk and not p.shares.filter(user=u, can_edit=True).exists():
+            raise PermissionDenied("You can use this profile but not edit it. Save a copy instead.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        if instance.owner_id != self.request.user.pk:
+            raise PermissionDenied("Only the owner can delete a profile.")
+        instance.delete()
+
+    @action(detail=True, methods=["post"])
+    def copy(self, request, pk=None):
+        p = self.get_object()
+        new = Profile.objects.create(
+            owner=request.user, name=request.data.get("name") or f"{p.name} (copy)",
+            colours=p.colours, moving_glass=p.moving_glass, filters=p.filters,
+            gantt_from=p.gantt_from, gantt_to=p.gantt_to)
+        return Response(self.get_serializer(new).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post", "delete"])
+    def share(self, request, pk=None):
+        """POST {"user": id, "can_edit": bool} shares; DELETE {"user": id} stops sharing."""
+        p = self.get_object()
+        if p.owner_id != request.user.pk:
+            raise PermissionDenied("Only the owner can share this profile.")
+        if request.method == "DELETE":
+            p.shares.filter(user_id=request.data.get("user")).delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        ser = ProfileShareSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        ProfileShare.objects.update_or_create(
+            profile=p, user=ser.validated_data["user"],
+            defaults={"can_edit": ser.validated_data.get("can_edit", False), "shared_by": request.user})
+        return Response(self.get_serializer(p).data)
+
+
+class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    serializer_class = FeedbackSerializer
+
+    def get_queryset(self):
+        qs = Feedback.objects.all()
+        return qs if self.request.user.is_staff else qs.filter(user=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+@api_view(["GET"])
+def programme(request):
+    return Response(services.programme())
+
+
+def _filters(request):
+    keys = services.DEFAULT_FILTERS.keys()
+    return {k: request.query_params[k] for k in keys if request.query_params.get(k)}
+
+
+@api_view(["GET"])
+def export_preview(request):
+    return Response(services.export_rows(_filters(request)))
+
+
+@api_view(["GET"])
+def export_csv(request):
+    resp = HttpResponse(services.export_csv(_filters(request)), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = 'attachment; filename="baseline-figma-export.csv"'
+    return resp
