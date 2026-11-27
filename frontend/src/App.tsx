@@ -16,6 +16,7 @@ import FeedbackDialog from './components/FeedbackDialog'
 import ProfileMenu from './components/ProfileMenu'
 import SignIn from './components/SignIn'
 import TopBar from './components/TopBar'
+import { usePortfolio } from './pages/Portfolio'
 
 const ORDER: PageKey[] = ['portfolio', 'product', 'export']
 const TITLES: Record<PageKey, string> = { portfolio: 'Portfolio', product: 'Products', export: 'Export' }
@@ -41,6 +42,8 @@ export default function App() {
   const [at, setAt] = useState(fromHash)
   const [before, setBefore] = useState(HOME)
   const [pop, setPop] = useState<'feedback' | 'profile' | null>(null)
+  const [tick, setTick] = useState(0) // goes up whenever anyone changes anything, so pages reload
+  const [, setOpenProduct] = useState<number | null>(null) // the product the Products page shows (next pull request)
 
   const colours: Colours = withStandard(profile?.colours as Partial<Colours>)
   const colourKey = JSON.stringify(colours)
@@ -57,8 +60,8 @@ export default function App() {
     loadProgramme()
   }, [user, loadProgramme])
 
-  // Live: refresh the home page counts whenever anyone changes anything.
-  useLive({ products: [], programme: true }, (n) => { if (n.event !== 'presence') loadProgramme() }, !!user)
+  // Live: refresh the home page counts and the open pages whenever anyone changes anything.
+  useLive({ products: [], programme: true }, (n) => { if (n.event !== 'presence') { loadProgramme(); setTick((t) => t + 1) } }, !!user)
 
   const go = useCallback((k: number) => {
     setPop(null)
@@ -70,6 +73,8 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  const portfolio = usePortfolio({ on: !!user, tick, onOpen: (id) => { setOpenProduct(id); go(ORDER.indexOf('product') + 1) } })
 
   // The gear toggles: a second click closes Settings and goes back to where you were.
   const gear = () => { if (at === SETTINGS) go(before); else { setBefore(at); go(SETTINGS) } }
@@ -94,13 +99,14 @@ export default function App() {
   }
   const pages: CarouselPage[] = ORDER.map((key) => ({
     key, title: TITLES[key], chip: <Chip label={chips[key]} />, body: <Coming what={`The ${TITLES[key]} page`} />,
+    ...(key === 'portfolio' ? portfolio : {}),
   }))
   const lineColour = at === SETTINGS ? theme.palette.primary.main : at === HOME ? theme.palette.text.primary : theme.palette.page[ORDER[at - 1]].main
 
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
+      <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'clip' }}>
         <TopBar
           lineColour={lineColour}
           onHome={() => go(HOME)}
