@@ -93,8 +93,9 @@ def export_csv(filters=None) -> str:
     return buf.getvalue()
 
 
-def programme():
-    """The Programme tab: one row per product and workstream."""
+def programme(include="Roadmap items only"):
+    """The Programme tab: one row per product and workstream.
+    include="All items" also rolls up activities that aren't on the roadmap."""
     s = AppSettings.get()
     today = s.today()
     by_product = {}
@@ -106,8 +107,8 @@ def programme():
         })
     out = []
     for p in Product.objects.filter(archived=False):
-        for r in rules.rollup(by_product.get(p, []), today):
-            out.append({"code": p.code, "product": p.name, **r})
+        for r in rules.rollup(by_product.get(p, []), today, include != "All items"):
+            out.append({"product_id": p.id, "code": p.code, "product": p.name, **r})
     return out
 
 
