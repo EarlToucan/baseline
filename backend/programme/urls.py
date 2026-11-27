@@ -11,6 +11,9 @@ router.register("profiles", views.ProfileViewSet, basename="profile")
 router.register("feedback", views.FeedbackViewSet, basename="feedback")
 
 urlpatterns = [
+    path("csrf/", views.csrf),
+    path("login/", views.sign_in),
+    path("logout/", views.sign_out),
     path("me/", views.me),
     path("settings/", views.app_settings),
     path("programme/", views.programme),
