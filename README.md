@@ -68,6 +68,7 @@ The most important test is `test_every_value_matches_excel`. It imports the temp
 | `DJANGO_SECRET_KEY` | Signs sign-in cookies. Must be secret in production | a long random string |
 | `DJANGO_DEBUG` | `0` in production | `0` |
 | `DJANGO_ALLOWED_HOSTS` | The web address(es) it answers on | `baseline.example.com` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Web addresses allowed to send changes (the site's own https address) | `https://baseline.example.com` |
 
 ## Where Azure plugs in
 

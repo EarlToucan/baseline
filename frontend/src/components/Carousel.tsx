@@ -20,6 +20,7 @@ export type CarouselPage = {
   title: string
   chip?: ReactNode // shown on the landing row and the page bar
   bar?: ReactNode // filters, actions and stats on the page bar (replaces the chip there)
+  heading?: ReactNode // replaces the title on the page bar (the title still names the tab and home row)
   body: ReactNode
 }
 
@@ -137,7 +138,7 @@ export default function Carousel({ at, onGo, wall, settings, settingsActions, pa
               '& .MuiChip-root, & .MuiButton-outlined': { borderColor: 'currentColor', color: 'inherit' },
               '& .MuiButton-contained': { bgcolor: pageColour(p.key).contrastText, color: pageColour(p.key).main } }}>
               <Typography variant="mono" sx={{ flex: { xs: '0 0 28px', sm: '0 0 60px' }, pb: 1.75, opacity: 0.75 }}>{num(i + 1)}</Typography>
-              <Typography variant="h2" component="h1" sx={{ flex: p.bar ? '0 0 auto' : '1 1 auto', pb: 1.75, pr: 1.25 }}>{p.title}</Typography>
+              {p.heading ?? <Typography variant="h2" component="h1" sx={{ flex: p.bar ? '0 0 auto' : '1 1 auto', pb: 1.75, pr: 1.25 }}>{p.title}</Typography>}
               {p.bar ?? <Box sx={{ pb: 1.75, display: { xs: 'none', sm: 'block' } }}>{p.chip}</Box>}
             </Box>
             <Box sx={{ flex: '1 1 auto', minHeight: 0, overflow: 'auto' }}>{p.body}</Box>

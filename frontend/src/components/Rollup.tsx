@@ -33,13 +33,13 @@ function Today({ range, today, full }: { range: Range; today: string; full?: boo
   return <Box aria-hidden sx={{ position: 'absolute', top: 0, bottom: 0, left: `${w.left * 100}%`, width: full ? `max(3px, ${w.width * 100}%)` : 3, bgcolor: 'primary.main', opacity: full ? 0.85 : 1 }} />
 }
 
-function MonthLines({ range }: { range: Range }) {
+export function MonthLines({ range }: { range: Range }) {
   return <>{months(range).slice(1).map((m) => <Box key={m.left} aria-hidden sx={{ position: 'absolute', top: 0, bottom: 0, left: `${m.left * 100}%`, borderLeft: 1, borderColor: 'divider' }} />)}</>
 }
 
 // Month names across the top, with the year over the first month and each January.
 // A container query swaps to initials (J F M) when the months get too narrow to read.
-function MonthHeader({ range }: { range: Range }) {
+export function MonthHeader({ range }: { range: Range }) {
   const ms = months(range)
   const tight = `@container (max-width: ${ms.length * 34}px)`
   return (

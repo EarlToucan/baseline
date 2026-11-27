@@ -1,6 +1,6 @@
 // The whole app: sign-in, then the top bar over the carousel.
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import CssBaseline from '@mui/material/CssBaseline'
@@ -17,6 +17,8 @@ import ProfileMenu from './components/ProfileMenu'
 import SignIn from './components/SignIn'
 import TopBar from './components/TopBar'
 import { usePortfolio } from './pages/Portfolio'
+import { useProducts } from './pages/Products'
+import type { Editor } from './components/ActivityTable'
 
 const ORDER: PageKey[] = ['portfolio', 'product', 'export']
 const TITLES: Record<PageKey, string> = { portfolio: 'Portfolio', product: 'Products', export: 'Export' }
@@ -43,7 +45,8 @@ export default function App() {
   const [before, setBefore] = useState(HOME)
   const [pop, setPop] = useState<'feedback' | 'profile' | null>(null)
   const [tick, setTick] = useState(0) // goes up whenever anyone changes anything, so pages reload
-  const [, setOpenProduct] = useState<number | null>(null) // the product the Products page shows (next pull request)
+  const [openProduct, setOpenProduct] = useState<number | null>(null) // the product the Products page shows
+  const [here, setHere] = useState<Record<number, { user: Editor; activity: number | null }>>({}) // others on that product
 
   const colours: Colours = withStandard(profile?.colours as Partial<Colours>)
   const colourKey = JSON.stringify(colours)
@@ -60,8 +63,29 @@ export default function App() {
     loadProgramme()
   }, [user, loadProgramme])
 
-  // Live: refresh the home page counts and the open pages whenever anyone changes anything.
-  useLive({ products: [], programme: true }, (n) => { if (n.event !== 'presence') { loadProgramme(); setTick((t) => t + 1) } }, !!user)
+  // Live: one connection for the whole app. Any change refreshes the home page counts
+  // and the open pages. While the Products page is open it also listens to that product,
+  // to show who else is there and which activity they're editing.
+  const onProducts = at === ORDER.indexOf('product') + 1 && openProduct !== null
+  const watching = onProducts ? openProduct : null
+  const mine = useRef<{ product: number | null; activity: number | null; others: Set<number> }>({ product: null, activity: null, others: new Set() })
+  const live = useLive({ products: watching === null ? [] : [watching], programme: true }, (n, reply) => {
+    if (n.event !== 'presence') { loadProgramme(); setTick((t) => t + 1); return }
+    const u = n.user
+    if (!u || u.id === user?.id || n.product !== mine.current.product) return
+    // Someone new arrived: tell them we're here too (they only hear people who join after them).
+    if (n.here && !mine.current.others.has(u.id)) reply.editing(n.product, mine.current.activity)
+    if (n.here) mine.current.others.add(u.id); else mine.current.others.delete(u.id)
+    setHere((h) => {
+      const next = { ...h }
+      if (n.here) next[u.id] = { user: u, activity: n.activity ?? null }; else delete next[u.id]
+      return next
+    })
+  }, !!user)
+  // A different product (or leaving the page) starts a fresh list of who's here.
+  const [seen, setSeen] = useState<number | null>(null)
+  if (seen !== watching) { setSeen(watching); setHere({}) }
+  useEffect(() => { mine.current = { product: watching, activity: null, others: new Set() } }, [watching])
 
   const go = useCallback((k: number) => {
     setPop(null)
@@ -75,6 +99,14 @@ export default function App() {
   }, [])
 
   const portfolio = usePortfolio({ on: !!user, tick, onOpen: (id) => { setOpenProduct(id); go(ORDER.indexOf('product') + 1) } })
+
+  const editors: Record<number, Editor[]> = {}
+  for (const h of Object.values(here)) if (h.activity !== null) (editors[h.activity] ??= []).push(h.user)
+  const productsPage = useProducts({
+    on: !!user, tick, productId: openProduct, setProductId: setOpenProduct,
+    here: Object.values(here).map((h) => h.user), editors,
+    onEditing: (activity) => { mine.current.activity = activity; if (watching !== null) live.editing(watching, activity) },
+  })
 
   // The gear toggles: a second click closes Settings and goes back to where you were.
   const gear = () => { if (at === SETTINGS) go(before); else { setBefore(at); go(SETTINGS) } }
@@ -99,7 +131,7 @@ export default function App() {
   }
   const pages: CarouselPage[] = ORDER.map((key) => ({
     key, title: TITLES[key], chip: <Chip label={chips[key]} />, body: <Coming what={`The ${TITLES[key]} page`} />,
-    ...(key === 'portfolio' ? portfolio : {}),
+    ...(key === 'portfolio' ? portfolio : key === 'product' ? productsPage : {}),
   }))
   const lineColour = at === SETTINGS ? theme.palette.primary.main : at === HOME ? theme.palette.text.primary : theme.palette.page[ORDER[at - 1]].main
 
