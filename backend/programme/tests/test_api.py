@@ -134,3 +134,17 @@ def test_sign_in_and_out():
     assert c.get("/api/me/").status_code == 200
     assert c.post("/api/logout/", HTTP_X_CSRFTOKEN=token).status_code == 204
     assert c.get("/api/me/").data == {"user": None}
+
+
+def test_portfolio_can_include_items_off_the_roadmap(james):
+    p = Product.objects.create(code="P2", name="Chronos")
+    ws = Workstream.objects.create(name="Tranche 1")
+    for code, roadmap in (("P2-01", True), ("P2-02", False)):
+        Activity.objects.create(product=p, workstream=ws, code=code, name=code, status="Not started",
+                                start=date(2026, 11, 2), end=date(2026, 11, 30), on_roadmap=roadmap)
+    c = client_for(james)
+    [row] = c.get("/api/programme/").data
+    assert (row["product_id"], row["activities"]) == (p.id, 1)
+    [row] = c.get("/api/programme/?include=All items").data
+    assert row["activities"] == 2
+    assert "today" in c.get("/api/settings/").data

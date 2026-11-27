@@ -203,7 +203,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
 @api_view(["GET"])
 def programme(request):
-    return Response(services.programme())
+    return Response(services.programme(request.query_params.get("include", "Roadmap items only")))
 
 
 def _filters(request):
