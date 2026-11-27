@@ -18,6 +18,7 @@ import SignIn from './components/SignIn'
 import TopBar from './components/TopBar'
 import { usePortfolio } from './pages/Portfolio'
 import { useProducts } from './pages/Products'
+import { useExport } from './pages/Export'
 import type { Editor } from './components/ActivityTable'
 
 const ORDER: PageKey[] = ['portfolio', 'product', 'export']
@@ -59,7 +60,8 @@ export default function App() {
   const loadProgramme = useCallback(() => { api<ProgrammeRow[]>('programme/').then(setRows).catch(() => {}) }, [])
   useEffect(() => {
     if (!user) return
-    api<Profile[]>('profiles/').then((ps) => setProfile(ps.find((p) => p.my_access === 'owner' && p.is_default) ?? null))
+    // me/ first: it makes the default profile on someone's very first visit.
+    api('me/').then(() => api<Profile[]>('profiles/')).then((ps) => setProfile(ps.find((p) => p.my_access === 'owner' && p.is_default) ?? null))
     loadProgramme()
   }, [user, loadProgramme])
 
@@ -108,6 +110,8 @@ export default function App() {
     onEditing: (activity) => { mine.current.activity = activity; if (watching !== null) live.editing(watching, activity) },
   })
 
+  const exportPage = useExport({ on: !!user, tick, profile })
+
   // The gear toggles: a second click closes Settings and goes back to where you were.
   const gear = () => { if (at === SETTINGS) go(before); else { setBefore(at); go(SETTINGS) } }
 
@@ -130,8 +134,7 @@ export default function App() {
     export: 'CSV',
   }
   const pages: CarouselPage[] = ORDER.map((key) => ({
-    key, title: TITLES[key], chip: <Chip label={chips[key]} />, body: <Coming what={`The ${TITLES[key]} page`} />,
-    ...(key === 'portfolio' ? portfolio : key === 'product' ? productsPage : {}),
+    key, title: TITLES[key], chip: <Chip label={chips[key]} />, ...{ portfolio, product: productsPage, export: exportPage }[key],
   }))
   const lineColour = at === SETTINGS ? theme.palette.primary.main : at === HOME ? theme.palette.text.primary : theme.palette.page[ORDER[at - 1]].main
 
