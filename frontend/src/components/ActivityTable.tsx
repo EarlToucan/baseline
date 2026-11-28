@@ -38,7 +38,13 @@ function Marks({ a, range, thick }: { a: Activity; range: Range; thick: number }
   const bar = (b: { left: number; width: number }, bg: string, key: string) => (
     <Box key={key} sx={{ position: 'absolute', top: '50%', height: thick, mt: `${-thick / 2}px`, left: `${b.left * 100}%`, width: `max(2px, ${b.width * 100}%)`, bgcolor: bg }} />
   )
-  return <>{main && bar(main, colour, 'm')}{late && bar(late, s.pastBaseline, 'l')}</>
+  // % complete: the bar (start to end) is split at the done point and the part still to do is dimmed. 0 and 100 leave it whole.
+  const whole = a.percent_complete !== null ? span(range, a.start, a.end) : null
+  const todo = whole && a.percent_complete !== null && a.percent_complete > 0 && a.percent_complete < 100 && (
+    <Box key="t" sx={{ position: 'absolute', top: '50%', height: thick, mt: `${-thick / 2}px`, left: `${(whole.left + whole.width * a.percent_complete / 100) * 100}%`,
+      width: `${whole.width * (1 - a.percent_complete / 100) * 100}%`, bgcolor: 'background.default', opacity: 0.55 }} />
+  )
+  return <>{main && bar(main, colour, 'm')}{late && bar(late, s.pastBaseline, 'l')}{todo}</>
 }
 
 function TodayBand({ range, today, thin }: { range: Range; today: string; thin?: boolean }) {
@@ -61,6 +67,7 @@ export function ActivityTable({ rows, range, today, selected, onPick }: Props) {
           <TableCell sx={wide}>Start</TableCell>
           <TableCell>End</TableCell>
           <TableCell sx={less}>Status</TableCell>
+          <TableCell align="right" title="Percent complete">%</TableCell>
           <TableCell sx={less} title="On roadmap">Map</TableCell>
           <TableCell>Flag</TableCell>
           <TableCell sx={gantt}>{range && <MonthHeader range={range} />}</TableCell>
@@ -70,7 +77,7 @@ export function ActivityTable({ rows, range, today, selected, onPick }: Props) {
         {groups(rows).map(([ws, items]) => (
           <Fragment key={ws}>
             <TableRow>
-              <TableCell colSpan={9} sx={{ bgcolor: 'surface.base', fontWeight: 500, py: 0.75 }}>
+              <TableCell colSpan={10} sx={{ bgcolor: 'surface.base', fontWeight: 500, py: 0.75 }}>
                 {ws} · {items.length} {items.length === 1 ? 'activity' : 'activities'}
               </TableCell>
             </TableRow>
@@ -88,6 +95,7 @@ export function ActivityTable({ rows, range, today, selected, onPick }: Props) {
                 <TableCell sx={wide}>{dayMonth(a.start)}</TableCell>
                 <TableCell>{dayMonth(a.end)}</TableCell>
                 <TableCell sx={less}>{a.status}</TableCell>
+                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{a.percent_complete ?? ''}</TableCell>
                 <TableCell sx={less}>{a.on_roadmap ? 'Y' : ''}</TableCell>
                 <TableCell><FlagChip flag={a.flag} /></TableCell>
                 <TableCell sx={gantt}>

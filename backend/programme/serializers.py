@@ -52,7 +52,7 @@ class ActivitySerializer(serializers.ModelSerializer):
     class Meta:
         model = Activity
         fields = ["id", "product", "workstream", "workstream_name", "code", "name", "owner", "type",
-                  "status", "start", "end", "baseline_end", "on_roadmap", "comments", "sort_order",
+                  "status", "start", "end", "baseline_end", "percent_complete", "on_roadmap", "comments", "sort_order",
                   "version", "variance_days", "flag"]
         read_only_fields = ["version"]
         extra_kwargs = {"code": {"required": False}}
