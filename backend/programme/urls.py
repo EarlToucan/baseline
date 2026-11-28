@@ -7,6 +7,7 @@ router = DefaultRouter()
 router.register("products", views.ProductViewSet, basename="product")
 router.register("workstreams", views.WorkstreamViewSet, basename="workstream")
 router.register("activities", views.ActivityViewSet, basename="activity")
+router.register("links", views.LinkViewSet, basename="link")
 router.register("profiles", views.ProfileViewSet, basename="profile")
 router.register("feedback", views.FeedbackViewSet, basename="feedback")
 

@@ -133,6 +133,38 @@ class Activity(models.Model):
         return rules.flag(self.name, self.status, self.start, self.end, self.variance_days(), data_date)
 
 
+class ActivityLink(models.Model):
+    """One activity waits on another, as in P6 and MS Project.
+
+    Finish to start (FS) is the usual one: the successor starts after the
+    predecessor finishes. Lag is in working days and can be negative (a lead).
+    Links can cross products, so a portfolio can show what holds up what.
+    """
+
+    FS, SS, FF, SF = "FS", "SS", "FF", "SF"
+    TYPE_CHOICES = [(FS, "Finish to start"), (SS, "Start to start"),
+                    (FF, "Finish to finish"), (SF, "Start to finish")]
+
+    predecessor = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="successor_links")
+    successor = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="predecessor_links")
+    type = models.CharField(max_length=2, choices=TYPE_CHOICES, default=FS)
+    lag_days = models.IntegerField(default=0, help_text="Working days; negative is a lead.")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["predecessor", "successor"], name="one_link_per_pair"),
+            models.CheckConstraint(condition=~models.Q(predecessor=models.F("successor")), name="no_self_link"),
+        ]
+
+    def __str__(self):
+        return f"{self.predecessor.code} {self.type} {self.successor.code}"
+
+    def label(self):
+        """How the link reads in history, such as "P1-02 FS +2"."""
+        lag = f" {self.lag_days:+d}" if self.lag_days else ""
+        return f"{self.predecessor.code} {self.type}{lag}"
+
+
 class ActivityHistory(models.Model):
     activity = models.ForeignKey(Activity, on_delete=models.CASCADE, related_name="history")
     changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
