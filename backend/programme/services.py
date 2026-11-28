@@ -7,7 +7,7 @@ from datetime import date
 from django.db import transaction
 from django.db.models import F
 
-from . import live, rules
+from . import access, live, rules
 from .models import Activity, ActivityHistory, ActivityLink, AppSettings, Product
 
 # The Figma Export sheet's columns. Do not change: the CSV must match exactly.
@@ -18,7 +18,7 @@ CSV_COLUMNS = [
 ]
 
 ALL = "All"
-DEFAULT_FILTERS = {"include": "Roadmap items only", "product": ALL, "workstream": ALL,
+DEFAULT_FILTERS = {"include": "Roadmap items only", "portfolio": ALL, "product": ALL, "workstream": ALL,
                    "status": ALL, "type": ALL, "flag": ALL, "from": None, "to": None}
 
 
@@ -32,9 +32,10 @@ def _as_date(v):
     return v if isinstance(v, date) else date.fromisoformat(str(v))
 
 
-def activities():
-    """Every live activity, in spreadsheet order, in one query."""
-    return Activity.objects.select_related("product", "workstream").filter(product__archived=False)
+def activities(user=None):
+    """Every live activity this person can see, in spreadsheet order, in one query."""
+    return (Activity.objects.select_related("product__portfolio", "workstream")
+            .filter(product__archived=False).filter(access.products_filter(user, "product__")))
 
 
 def row(a: Activity, s: AppSettings, today: date, colours: dict):
@@ -60,17 +61,18 @@ def _blank(v):
     return "" if v is None else v
 
 
-def _export(filters=None):
+def _export(filters=None, user=None):
     """Every activity that passes the Export Filters, with its Figma Export row."""
     f = {**DEFAULT_FILTERS, **(filters or {})}
     s = AppSettings.get()
     today, colours = s.today(), s.all_colours()
     frm, to = _as_date(f["from"]), _as_date(f["to"])
-    for a in activities().prefetch_related("predecessor_links"):
+    for a in activities(user).prefetch_related("predecessor_links"):
         r = row(a, s, today, colours)
         keep = (
             a.name
             and (f["include"] == "All items" or a.on_roadmap)
+            and f["portfolio"] in (ALL, a.product.portfolio.name if a.product.portfolio else "")
             and f["product"] in (ALL, r["product"])
             and f["workstream"] in (ALL, r["workstream"])
             and f["status"] in (ALL, r["status"])
@@ -83,40 +85,41 @@ def _export(filters=None):
             yield a, r
 
 
-def export_rows(filters=None):
+def export_rows(filters=None, user=None):
     """The Figma Export sheet: every activity that passes the Export Filters."""
-    return [{k: r[k] for k in CSV_COLUMNS} for _, r in _export(filters)]
+    return [{k: r[k] for k in CSV_COLUMNS} for _, r in _export(filters, user)]
 
 
-def export_activities(filters=None):
+def export_activities(filters=None, user=None):
     """The same activities as the CSV, for the MS Project and P6 files."""
-    return [a for a, _ in _export(filters)]
+    return [a for a, _ in _export(filters, user)]
 
 
-def export_csv(filters=None) -> str:
+def export_csv(filters=None, user=None) -> str:
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, lineterminator="\r\n")
     w.writeheader()
-    w.writerows(export_rows(filters))
+    w.writerows(export_rows(filters, user))
     return buf.getvalue()
 
 
-def programme(include="Roadmap items only"):
+def programme(include="Roadmap items only", user=None):
     """The Programme tab: one row per product and workstream.
     include="All items" also rolls up activities that aren't on the roadmap."""
     s = AppSettings.get()
     today = s.today()
     by_product = {}
-    for a in activities():
+    for a in activities(user):
         by_product.setdefault(a.product, []).append({
             "workstream": a.workstream.name if a.workstream else "", "name": a.name,
             "status": a.status, "start": a.start, "end": a.end,
             "baseline_end": a.baseline_end, "on_roadmap": a.on_roadmap,
         })
     out = []
-    for p in Product.objects.filter(archived=False):
+    for p in Product.objects.filter(archived=False).filter(access.products_filter(user)).select_related("portfolio"):
         for r in rules.rollup(by_product.get(p, []), today, include != "All items"):
-            out.append({"product_id": p.id, "code": p.code, "product": p.name, **r})
+            out.append({"product_id": p.id, "code": p.code, "product": p.name,
+                        "portfolio_id": p.portfolio_id, "portfolio": p.portfolio.name if p.portfolio else "", **r})
     return out
 
 

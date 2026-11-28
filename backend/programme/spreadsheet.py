@@ -8,7 +8,7 @@ import openpyxl
 from django.db import transaction
 
 from . import rules, services
-from .models import Activity, AppSettings, Product, Workstream
+from .models import Activity, AppSettings, Portfolio, Product, User, Workstream
 
 PRODUCT_SHEET = re.compile(r"^P(\d+)$")  # P1 to P20, as the spreadsheet does
 
@@ -68,9 +68,11 @@ def import_workbook(path):
                 name=name, defaults={"sort_order": len(workstreams)})[0]
         return workstreams[name]
 
+    owner = User.objects.filter(is_staff=True).order_by("id").first()
+    portfolio = Portfolio.objects.create(name="Programme Template", owner=owner)
     for order, sheet in enumerate(product_sheets(wb)):
         ws = wb[sheet]
-        p = Product.objects.create(code=sheet, name=_s(ws["A1"].value) or sheet, sort_order=order,
+        p = Product.objects.create(portfolio=portfolio, code=sheet, name=_s(ws["A1"].value) or sheet, sort_order=order,
                                    gantt_from=_d(ws["B3"].value), gantt_to=_d(ws["B4"].value))
         for i, r in enumerate(data_rows(ws)):
             Activity.objects.create(

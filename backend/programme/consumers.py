@@ -7,9 +7,18 @@ Messages to the page:
   {"event": "activity.updated", ...}                            something changed: refetch it
 """
 
+from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from . import access
 from .live import PROGRAMME, product_group
+from .models import Product
+
+
+@database_sync_to_async
+def visible(user, ids):
+    """Only the products shared with this person."""
+    return list(Product.objects.filter(pk__in=ids).filter(access.products_filter(user)).values_list("pk", flat=True))
 
 
 class LiveConsumer(AsyncJsonWebsocketConsumer):
@@ -28,7 +37,8 @@ class LiveConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         action = content.get("action")
         if action == "watch":
-            wanted = {product_group(int(p)) for p in content.get("products", [])}
+            ids = await visible(self.user, [int(p) for p in content.get("products", [])])
+            wanted = {product_group(p) for p in ids}
             if content.get("programme"):
                 wanted.add(PROGRAMME)
             for g in self.groups_joined - wanted:
