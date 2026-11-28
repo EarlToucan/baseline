@@ -139,7 +139,7 @@ function Seam({ width, after, count, onDrag, onAdd }: { width: number; after: Ac
         if (e.button !== 0) return
         e.preventDefault()
         try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* no live pointer to follow: the moves still reach the button */ }
-        const box = e.currentTarget.closest<HTMLElement>('[role="table"]')
+        const box = e.currentTarget.closest<HTMLElement>('[data-scroll-y]') // the table pane: it scrolls in step with the chart
         let lastY = e.clientY
         // Near the bottom of the table, keep scrolling so you can drag past what fits.
         const timer = window.setInterval(() => {
