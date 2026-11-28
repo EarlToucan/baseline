@@ -2,9 +2,12 @@
 //   Theme     four built-in themes and four custom slots. Picking one shows it straight
 //             away as a preview; Save keeps it, Done without saving puts it back.
 //             A custom slot opens the colour editor, where every colour can be changed.
-//   Timeline  the app-wide Gantt range, data date and financial year (admins only).
+//   Timeline  the app-wide Gantt range, data date, financial year, and whether the
+//             app says Products or Projects (admins only).
 // Done saves what changed and closes; Reset puts back what's saved.
 //   Profile   which profile you're using, and who it's shared with.
+//   Portfolios  who each portfolio is shared with (view, or view and edit). Sharing a
+//             portfolio shares every product in it. Changes here save straight away.
 // Adding, renaming and removing products moved to the product menu on the Products page.
 
 import { useEffect, useState, type ReactNode } from 'react'
@@ -18,19 +21,21 @@ import Stack from '@mui/material/Stack'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { api, ApiError, type AppSettings, type Person, type Profile, type User } from '../api'
+import { api, ApiError, type AppSettings, type Person, type Portfolio, type Profile, type User } from '../api'
 import { PALETTE, ROLE_GROUPS, sameColours, THEMES, withStandard, type ColourKey, type Colours, type CustomTheme } from '../colours'
 import { fonts } from '../theme'
 import { Dot, Head, Swatch } from '../components/SettingsParts'
+import type { Words } from '../words'
 
 type Args = {
   on: boolean; open: boolean; tick: number; user: User | null
   profiles: Profile[]; active: Profile | null; onUse: (id: number) => void; reloadProfiles: () => void
   onPreview: (p: { colours: Colours; glass: boolean } | null) => void
+  W: Words; reloadApp: () => void
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-type Timeline = Pick<AppSettings, 'default_gantt_from' | 'default_gantt_to' | 'data_date' | 'fy_start_month'>
+type Timeline = Pick<AppSettings, 'default_gantt_from' | 'default_gantt_to' | 'data_date' | 'fy_start_month' | 'item_word'>
 type Look = { colours: Colours; glass: boolean; slots: CustomTheme[] }
 
 const error = (e: unknown) => (e instanceof ApiError ? (e.data && typeof e.data === 'object' && !('detail' in e.data) ? Object.values(e.data).flat().join(' ') : e.message) : 'Could not save. Try again.')
@@ -52,6 +57,10 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
   const [people, setPeople] = useState<Person[]>([])
   const [shareWith, setShareWith] = useState<number | ''>('')
   const [shareEdit, setShareEdit] = useState(false)
+  const [portfolios, setPortfolios] = useState<Portfolio[]>([])
+  const [pfId, setPfId] = useState<number | null>(null)
+  const [pfWith, setPfWith] = useState<number | ''>('')
+  const [pfEdit, setPfEdit] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
@@ -59,6 +68,7 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
     if (!a.on) return
     api<AppSettings>('settings/').then(setSettings).catch(() => {})
     api<Person[]>('users/').then(setPeople).catch(() => {})
+    api<Portfolio[]>('portfolios/').then(setPortfolios).catch(() => {})
   }, [a.on, a.tick])
 
   // Closing the drop-down drops anything unsaved (the app drops the colour preview too).
@@ -100,6 +110,7 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
       if (timeline && admin) setSettings(await api<AppSettings>('settings/', { method: 'PATCH', body: timeline }))
       setLook(null); setTimeline(null); setEditing(null)
       a.reloadProfiles()
+      if (timeline) a.reloadApp()
       return true
     } catch (e) {
       setMsg(error(e))
@@ -124,6 +135,17 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
   const copy = async () => {
     if (!a.active) return
     try { const p = await api<Profile>(`profiles/${a.active.id}/copy/`, { method: 'POST', body: {} }); a.reloadProfiles(); a.onUse(p.id) } catch (e) { setMsg(error(e)) }
+  }
+
+  // Portfolios: changes save straight away, like profile sharing.
+  const pf = portfolios.find((p) => p.id === pfId) ?? portfolios[0] ?? null
+  const pfCall = async (path: string, method: string, body?: unknown) => {
+    try {
+      const p = await api<Portfolio | undefined>(path, { method, body })
+      setPortfolios(await api<Portfolio[]>('portfolios/'))
+      if (p) setPfId(p.id)
+      a.reloadApp()
+    } catch (e) { setMsg(error(e)) }
   }
 
   const field = { size: 'small' as const, fullWidth: true, slotProps: { inputLabel: { shrink: true } } }
@@ -170,7 +192,7 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
                   sx={{ justifyContent: 'flex-start', gap: 0.75, px: 0.75, py: 0.5, font: 'inherit', fontSize: 12.5, textAlign: 'left', border: 1,
                     borderColor: role === r.key ? 'primary.main' : 'transparent', '&:hover': { bgcolor: 'surface.raise' } }}>
                   <Dot c={cur.colours[r.key]} size={14} />
-                  <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.label}</Box>
+                  <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.key === 'product' ? a.W.Many : r.label}</Box>
                 </ButtonBase>
               ))}
             </Box>
@@ -197,7 +219,7 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
 
   const timelineSection = (
     <Box sx={{ minWidth: 0 }}>
-      <Head title="Timeline" note={admin ? 'For everyone. Saved with Done.' : 'For everyone. Only admins can change these.'} />
+      <Head title="Timeline and naming" note={`${admin ? 'For everyone. Saved with Done.' : 'For everyone. Only admins can change these.'} Exports keep the spreadsheet's column names.`} />
       {tl && (
         <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
           <TextField {...field} disabled={!admin} type="date" label="Gantt from" value={tl.default_gantt_from} onChange={(e) => setTimeline({ ...tl, default_gantt_from: e.target.value })} />
@@ -205,6 +227,10 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
           <TextField {...field} disabled={!admin} type="date" label="Data date (blank = today)" value={tl.data_date ?? ''} onChange={(e) => setTimeline({ ...tl, data_date: e.target.value || null })} />
           <TextField {...field} disabled={!admin} select label="Financial year starts" value={tl.fy_start_month} onChange={(e) => setTimeline({ ...tl, fy_start_month: Number(e.target.value) })}>
             {MONTHS.map((m, i) => <MenuItem key={m} value={i + 1}>{m}</MenuItem>)}
+          </TextField>
+          <TextField {...field} disabled={!admin} select label="Call them" value={tl.item_word} onChange={(e) => setTimeline({ ...tl, item_word: e.target.value as Timeline['item_word'] })}>
+            <MenuItem value="Product">Products</MenuItem>
+            <MenuItem value="Project">Projects</MenuItem>
           </TextField>
         </Box>
       )}
@@ -255,11 +281,52 @@ export function useSettings(a: Args): { body: ReactNode; actions: ReactNode; don
     </Box>
   )
 
+  const pfOwner = pf?.my_access === 'owner'
+  const portfolioSection = (
+    <Box sx={{ minWidth: 0 }}>
+      <Head title="Portfolios" note={`Sharing a portfolio shares every ${a.W.one} in it. Saved straight away.`} />
+      <Stack spacing={1.25}>
+        <Stack sx={{ gap: 1.25 }}>
+          {pf && <TextField {...field} select label="Portfolio" value={pf.id} onChange={(e) => setPfId(Number(e.target.value))}>
+            {portfolios.map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+          </TextField>}
+          {pf && pf.my_access !== 'view' && <TextField {...field} label="Name" defaultValue={pf.name} key={`pf${pf.id}${pf.name}`}
+            onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== pf.name) pfCall(`portfolios/${pf.id}/`, 'PATCH', { name }) }} />}
+        </Stack>
+        {pf && (pfOwner ? <>
+          <Box sx={{ fontSize: 13 }}>
+            <Box component="span" sx={{ color: 'text.secondary', mr: 1 }}>Shared with</Box>
+            {pf.shares.length === 0 && 'Nobody yet'}
+          </Box>
+          {pf.shares.map((s) => (
+            <Stack key={s.id} direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13 }}>
+              <Box sx={{ flex: 1 }}>{personName(s.user)} <Box component="span" sx={{ color: 'text.secondary' }}>· {s.can_edit ? 'can edit' : 'can view'}</Box></Box>
+              <Button variant="text" onClick={() => pfCall(`portfolios/${pf.id}/share/`, 'DELETE', { user: s.user })} sx={{ color: 'text.secondary' }}>Stop</Button>
+            </Stack>
+          ))}
+          <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+            <TextField size="small" select label="Share with" value={pfWith} onChange={(e) => setPfWith(e.target.value === '' ? '' : Number(e.target.value))}
+              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }} sx={{ flex: '1 1 120px' }}>
+              <MenuItem value="">Pick someone</MenuItem>
+              {people.filter((p) => p.id !== a.user?.id).map((p) => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}
+            </TextField>
+            <FormControlLabel control={<Checkbox checked={pfEdit} onChange={(e) => setPfEdit(e.target.checked)} />} label={<Typography sx={{ fontSize: 13 }}>Can edit</Typography>} />
+            <Button disabled={pfWith === ''} onClick={() => { pfCall(`portfolios/${pf.id}/share/`, 'POST', { user: pfWith, can_edit: pfEdit }); setPfWith('') }}>Share</Button>
+          </Stack>
+        </> : (
+          <Typography sx={{ fontSize: 13 }}>Shared with you by {pf.owner?.name ?? 'an admin'}. You can {pf.my_access === 'edit' ? 'view and edit' : 'view'} it.</Typography>
+        ))}
+        <Button onClick={() => pfCall('portfolios/', 'POST', { name: 'New portfolio', sort_order: portfolios.length })} sx={{ alignSelf: 'flex-start' }}>New portfolio</Button>
+      </Stack>
+    </Box>
+  )
+
   const body = (
-    <Box sx={{ display: 'grid', gridTemplateColumns: '1.25fr 1fr .9fr', gap: '0 28px', alignItems: 'start' }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: '1.2fr .95fr .9fr .9fr', gap: '0 28px', alignItems: 'start' }}>
       {themeSection}
       {timelineSection}
       {profileSection}
+      {portfolioSection}
     </Box>
   )
 

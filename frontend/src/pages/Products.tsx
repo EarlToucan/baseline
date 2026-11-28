@@ -1,7 +1,9 @@
 // The Products page: one product sheet (P1 to P20) as a page, edited right in the
 // table (Concept 27; the side panel is gone). The bar holds the product name (click
-// "Products / P1" to switch, add, rename or remove products), the Gantt range, a
-// workstream filter, the Details fold and Add activity.
+// "Products / Portfolio / P1" to switch, add, rename, move or remove products), the
+// Gantt range, a workstream filter, the Details fold and Add activity.
+// Products in a portfolio shared with you to view only show without editing.
+// The page says "Projects" instead when Settings is set to call them that.
 //
 // Every change saves through the API with the version the page loaded, so nobody
 // overwrites someone else's edit: if someone saved first, their version shows and
@@ -12,13 +14,14 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
 import Divider from '@mui/material/Divider'
+import ListSubheader from '@mui/material/ListSubheader'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import { api, apiAll, ApiError, type Activity, type AppSettings, type Product, type Workstream } from '../api'
+import { api, apiAll, ApiError, type Activity, type AppSettings, type Portfolio, type Product, type Workstream } from '../api'
 import { ActivityGrid } from '../components/ActivityGrid'
 import { FIELDS, type Change } from '../components/fields'
 import { ActivityCards } from '../components/ActivityTable'
@@ -26,8 +29,9 @@ import { monthRange } from '../components/gantt'
 import RangeButton from '../components/RangeButton'
 import { useMenu } from '../components/useMenu'
 import { parseLinks } from '../editing'
+import type { Words } from '../words'
 
-type Args = { on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void }
+type Args = { on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void; W: Words }
 
 function problem(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Could not save. Check your connection and try again.'
@@ -38,10 +42,11 @@ function problem(e: unknown): string {
 
 const DETAILS_KEY = 'baseline.details'
 
-export function useProducts({ on, tick, productId, setProductId }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
+export function useProducts({ on, tick, productId, setProductId, W }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
   const phone = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [products, setProducts] = useState<Product[]>([])
+  const [portfolios, setPortfolios] = useState<Portfolio[]>([])
   const [workstreams, setWorkstreams] = useState<Workstream[]>([])
   const [rows, setRows] = useState<Activity[] | null>(null)
   const [ws, setWs] = useState('')
@@ -58,6 +63,7 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
     if (!on) return
     api<AppSettings>('settings/').then(setSettings).catch(() => {})
     apiAll<Product>('products/').then((ps) => setProducts(ps.filter((p) => !p.archived))).catch(() => {})
+    api<Portfolio[]>('portfolios/').then(setPortfolios).catch(() => {})
     apiAll<Workstream>('workstreams/').then(setWorkstreams).catch(() => {})
   }, [on, tick])
 
@@ -70,6 +76,9 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   }, [on, productId, tick, reload])
 
   const product = products.find((p) => p.id === productId)
+  const canEdit = product?.my_access === 'owner' || product?.my_access === 'edit'
+  const editable = portfolios.filter((p) => p.my_access !== 'view')
+  const home = portfolios.find((p) => p.id === product?.portfolio) ?? editable[0]
   const put = (a: Activity) => setRows((rs) => rs && (rs.some((r) => r.id === a.id) ? rs.map((r) => (r.id === a.id ? a : r)) : [...rs, a]))
   const switchProduct = (id: number) => { setWs(''); setRange({ from: '', to: '' }); setRows(null); setNote(''); setProductId(id); productMenu.close() }
 
@@ -153,7 +162,7 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
     let n = products.length + 1
     while (used.has(`P${n}`)) n++
     try {
-      const p = await api<Product>('products/', { method: 'POST', body: { code: `P${n}`, name: 'New product', sort_order: n } })
+      const p = await api<Product>('products/', { method: 'POST', body: { code: `P${n}`, name: `New ${W.one}`, sort_order: n, portfolio: (home?.my_access !== 'view' ? home : editable[0])?.id ?? null } })
       setProducts((ps) => [...ps, p]); switchProduct(p.id); setNaming(true)
     } catch (e) { setNote(problem(e)) }
   }
@@ -161,6 +170,11 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
     setNaming(false)
     if (!product || !name.trim() || name.trim() === product.name) return
     try { const p = await api<Product>(`products/${product.id}/`, { method: 'PATCH', body: { name: name.trim() } }); setProducts((ps) => ps.map((x) => (x.id === p.id ? p : x))) } catch (e) { setNote(problem(e)) }
+  }
+  const move = async (to: Portfolio) => {
+    productMenu.close()
+    if (!product) return
+    try { const p = await api<Product>(`products/${product.id}/`, { method: 'PATCH', body: { portfolio: to.id } }); setProducts((ps) => ps.map((x) => (x.id === p.id ? p : x))) } catch (e) { setNote(problem(e)) }
   }
   const removeProduct = async () => {
     setRemoving(false)
@@ -181,16 +195,18 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   const visible = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
   const fold = () => { const d = !details; setDetails(d); try { localStorage.setItem(DETAILS_KEY, d ? 'on' : 'off') } catch { /* private window */ } }
 
+  const byPortfolio = [...products.reduce((m, p) => m.set(p.portfolio_name, [...(m.get(p.portfolio_name) ?? []), p]), new Map<string, Product[]>())]
+
   const heading = (
     <Box sx={{ flex: '0 1 auto', minWidth: 0, pb: 1.75, pr: 1.25 }}>
       <ButtonBase aria-haspopup="menu" onClick={productMenu.open} sx={{ font: 'inherit', mb: 0.75, '&:hover': { textDecoration: 'underline' } }}>
-        <Typography variant="mono" sx={{ fontSize: 12 }}>Products / {product?.code ?? '…'} ▾</Typography>
+        <Typography variant="mono" sx={{ fontSize: 12 }}>{W.Many}{product?.portfolio_name ? ` / ${product.portfolio_name}` : ''} / {product?.code ?? '…'} ▾</Typography>
       </ButtonBase>
       {naming
-        ? <Box component="input" autoFocus defaultValue={product?.name} aria-label="Product name" onBlur={(e: React.FocusEvent<HTMLInputElement>) => rename(e.target.value)}
+        ? <Box component="input" autoFocus defaultValue={product?.name} aria-label={`${W.One} name`} onBlur={(e: React.FocusEvent<HTMLInputElement>) => rename(e.target.value)}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false) }}
             sx={{ typography: 'h2', display: 'block', width: '100%', minWidth: 320, p: 0, border: 0, borderBottom: '2px solid', borderColor: 'currentColor', bgcolor: 'transparent', color: 'inherit', outline: 'none' }} />
-        : <Typography variant="h2" component="h1" sx={{ overflowWrap: 'anywhere' }}>{product?.name ?? 'Products'}</Typography>}
+        : <Typography variant="h2" component="h1" sx={{ overflowWrap: 'anywhere' }}>{product?.name ?? W.Many}</Typography>}
       {removing && product && (
         <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 0.75, mt: 1, flexWrap: 'wrap' }}>
           <Typography sx={{ fontSize: 13 }}>Remove {product.name}? It's hidden everywhere, and an admin can bring it back.</Typography>
@@ -199,15 +215,22 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
         </Stack>
       )}
       <Menu anchorEl={productMenu.el} open={!!productMenu.el} onClose={productMenu.close}>
-        {products.map((p) => (
-          <MenuItem key={p.id} dense selected={p.id === productId} onClick={() => switchProduct(p.id)}>
-            <Typography variant="mono" sx={{ width: 36, color: 'text.secondary' }}>{p.code}</Typography>{p.name}
-          </MenuItem>
-        ))}
+        {byPortfolio.flatMap(([name, ps]) => [
+          ...(byPortfolio.length > 1 ? [<ListSubheader key={`h${name}`} sx={{ lineHeight: '30px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.06em', bgcolor: 'background.paper' }}>{name || 'No portfolio'}</ListSubheader>] : []),
+          ...ps.map((p) => (
+            <MenuItem key={p.id} dense selected={p.id === productId} onClick={() => switchProduct(p.id)}>
+              <Typography variant="mono" sx={{ width: 40, color: 'text.secondary' }}>{p.code}</Typography>{p.name}
+              {p.my_access === 'view' && <Typography variant="mono" sx={{ ml: 'auto', pl: 2, fontSize: 10.5, color: 'text.secondary' }}>VIEW</Typography>}
+            </MenuItem>
+          )),
+        ])}
         <Divider />
-        <MenuItem dense onClick={addProduct}>New product</MenuItem>
-        <MenuItem dense disabled={!product} onClick={() => { productMenu.close(); setNaming(true) }}>Rename {product?.name}</MenuItem>
-        <MenuItem dense disabled={!product} onClick={() => { productMenu.close(); setRemoving(true) }}>Remove {product?.name}</MenuItem>
+        <MenuItem dense disabled={!editable.length} onClick={addProduct}>New {W.one}{home && home.my_access !== 'view' ? ` in ${home.name}` : ''}</MenuItem>
+        <MenuItem dense disabled={!product || !canEdit} onClick={() => { productMenu.close(); setNaming(true) }}>Rename {product?.name}</MenuItem>
+        {canEdit && editable.filter((p) => p.id !== product?.portfolio).map((p) => (
+          <MenuItem key={`m${p.id}`} dense onClick={() => move(p)}>Move to {p.name}</MenuItem>
+        ))}
+        <MenuItem dense disabled={!product || !canEdit} onClick={() => { productMenu.close(); setRemoving(true) }}>Remove {product?.name}</MenuItem>
       </Menu>
     </Box>
   )
@@ -217,7 +240,9 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
       <RangeButton prefix="Gantt: " from={from} to={to} onChange={(p) => setRange((r) => ({ from: p.from ?? (r.from || from), to: p.to ?? (r.to || to) }))} onReset={() => setRange({ from: '', to: '' })} />
       <Button aria-haspopup="menu" onClick={wsMenu.open}>Workstream: {ws || 'All'}</Button>
       <Button aria-pressed={details} onClick={fold} title={details ? 'Hide the detail columns' : 'Show every column'}>Details {details ? '◂' : '▸'}</Button>
-      <Button variant="contained" onClick={() => add()}>Add activity</Button>
+      {product && !canEdit
+        ? <Typography variant="mono" title={`${product.portfolio_name} is shared with you to view, not to change.`} sx={{ fontSize: 12, px: 1 }}>View only</Typography>
+        : <Button variant="contained" onClick={() => add()}>Add activity</Button>}
       <Menu anchorEl={wsMenu.el} open={!!wsMenu.el} onClose={wsMenu.close}>
         {['', ...names].map((w) => <MenuItem key={w} dense selected={ws === w} onClick={() => { setWs(w); wsMenu.close() }}>{w || 'All workstreams'}</MenuItem>)}
       </Menu>
@@ -235,10 +260,10 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
       )}
       <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
         {!visible.length
-          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>No activities yet. Use Add activity to start.</Typography>
+          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>{canEdit ? 'No activities yet. Use Add activity to start.' : 'No activities yet.'}</Typography>
           : phone ? <ActivityCards rows={visible} range={gantt} today={today} selected={null} onPick={() => {}} />
           : <ActivityGrid rows={visible} workstreams={workstreams} range={gantt} today={today} fy={settings?.fy_start_month ?? 4}
-              details={details} fresh={fresh} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} problem={setNote} />}
+              details={details} fresh={fresh} readOnly={!canEdit} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} problem={setNote} />}
       </Box>
     </Box>
   )

@@ -5,7 +5,7 @@ import Box from '@mui/material/Box'
 import Chip from '@mui/material/Chip'
 import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'
-import { api, apiAll, type Product, type Profile, type ProgrammeRow, type User } from './api'
+import { api, apiAll, type AppSettings, type Product, type Profile, type ProgrammeRow, type User } from './api'
 import { withStandard, type Colours } from './colours'
 import { useLive } from './live'
 import { makeTheme } from './theme'
@@ -21,9 +21,9 @@ import { usePortfolio } from './pages/Portfolio'
 import { useProducts } from './pages/Products'
 import { FORMATS, useExport, type Format } from './pages/Export'
 import { useSettings } from './pages/Settings'
+import { words, WordsContext } from './words'
 
 const ORDER: PageKey[] = ['portfolio', 'product', 'export']
-const TITLES: Record<PageKey, string> = { portfolio: 'Portfolio', product: 'Products', export: 'Export' }
 
 // The page you're on is kept in the address (#portfolio), so a refresh or a shared link lands there.
 function fromHash(): number {
@@ -43,6 +43,9 @@ export default function App() {
   const [tick, setTick] = useState(0) // goes up whenever anyone changes anything, so pages reload
   const [openProduct, setOpenProduct] = useState<number | null>(null) // the product the Products page shows
   const [format, setFormat] = useState<Format>('csv') // the Export page's format
+  const [itemWord, setItemWord] = useState<AppSettings['item_word']>('Product') // Products or Projects, set in Settings
+  const W = useMemo(() => words(itemWord), [itemWord])
+  const TITLES: Record<PageKey, string> = { portfolio: 'Portfolio', product: W.Many, export: 'Export' }
   const recent = useRecent(user?.id ?? null)
 
   // The profile in use: the one picked in Settings (remembered on this device), else my own default.
@@ -60,6 +63,7 @@ export default function App() {
   const loadProfiles = useCallback(() => { api('me/').then(() => api<Profile[]>('profiles/')).then(setProfiles).catch(() => {}) }, [])
   const loadProgramme = useCallback(() => {
     api<ProgrammeRow[]>('programme/').then(setRows).catch(() => {})
+    api<AppSettings>('settings/').then((s) => setItemWord(s.item_word)).catch(() => {})
     apiAll<Product>('products/').then((ps) => setProducts(ps.filter((p) => !p.archived))).catch(() => {})
   }, [])
   useEffect(() => {
@@ -91,12 +95,13 @@ export default function App() {
   const onProductPage = at === ORDER.indexOf('product') + 1
   useEffect(() => { if (onProductPage && openProduct !== null) mark(openProduct) }, [onProductPage, openProduct, mark])
 
-  const portfolio = usePortfolio({ on: !!user, tick, onOpen: openProductPage })
-  const productsPage = useProducts({ on: !!user, tick, productId: openProduct, setProductId: setOpenProduct })
-  const exportPage = useExport({ on: !!user, tick, profile, format, setFormat })
+  // The pages are built here, outside WordsContext, so they're handed the words directly.
+  const portfolio = usePortfolio({ on: !!user, tick, onOpen: openProductPage, W })
+  const productsPage = useProducts({ on: !!user, tick, productId: openProduct, setProductId: setOpenProduct, W })
+  const exportPage = useExport({ on: !!user, tick, profile, format, setFormat, W })
   const settingsPage = useSettings({
-    on: !!user, open: settingsOpen, tick, user: user ?? null, profiles, active: profile,
-    onUse: useProfile, reloadProfiles: loadProfiles, onPreview: setPreview,
+    on: !!user, open: settingsOpen, tick, user: user ?? null, profiles, active: profile, W,
+    onUse: useProfile, reloadProfiles: loadProfiles, onPreview: setPreview, reloadApp: () => { loadProgramme(); setTick((t) => t + 1) },
   })
 
   // The gear toggles: a second click closes Settings (without saving).
@@ -116,16 +121,17 @@ export default function App() {
   }
 
   const nProducts = new Set(rows.map((r) => r.code)).size
+  const nPortfolios = new Set(products.map((p) => p.portfolio)).size
   const behind = rows.filter((r) => ['Behind baseline', 'Overdue'].includes(r.flag)).length
   const byId = new Map(products.map((p) => [p.id, p]))
   const recentProducts = recent.items.filter((r) => byId.has(r.id)).slice(0, 6).map((r) => ({ key: r.id, label: byId.get(r.id)!.name, at: r.at, onClick: () => openProductPage(r.id) }))
   const shownProduct = byId.get(openProduct ?? recent.items.find((r) => byId.has(r.id))?.id ?? -1) ?? products[0]
 
   const home: Record<PageKey, Pick<CarouselPage, 'recent' | 'selector'>> = {
-    portfolio: { recent: <HomeRecent summary={`${nProducts} products · ${rows.length} workstreams${behind ? ` · ${behind} behind` : ''}`} /> },
+    portfolio: { recent: <HomeRecent summary={`${nPortfolios} ${nPortfolios === 1 ? 'portfolio' : 'portfolios'} · ${W.count(nProducts)} · ${rows.length} workstreams${behind ? ` · ${behind} behind` : ''}`} /> },
     product: {
-      recent: <HomeRecent items={recentProducts} summary={recentProducts.length ? undefined : `${products.length} products`} />,
-      selector: <HomeSelector label="Open" value={shownProduct?.name ?? 'Pick a product'} options={products.map((p) => ({ value: String(p.id), label: p.name }))}
+      recent: <HomeRecent items={recentProducts} summary={recentProducts.length ? undefined : W.count(products.length)} />,
+      selector: <HomeSelector label="Open" value={shownProduct?.name ?? `Pick a ${W.one}`} options={products.map((p) => ({ value: String(p.id), label: p.name }))}
         onPick={(v) => openProductPage(Number(v))} />,
     },
     export: {
@@ -133,7 +139,7 @@ export default function App() {
         onPick={(v) => { setFormat(v as Format); go(ORDER.indexOf('export') + 1) }} />,
     },
   }
-  const chips: Record<PageKey, string> = { portfolio: `${rows.length} workstreams`, product: `${nProducts} products`, export: FORMATS[format] }
+  const chips: Record<PageKey, string> = { portfolio: `${rows.length} workstreams`, product: W.count(nProducts), export: FORMATS[format] }
   const pages: CarouselPage[] = ORDER.map((key) => ({
     key, title: TITLES[key], chip: <Chip label={chips[key]} />, ...home[key], ...{ portfolio, product: productsPage, export: exportPage }[key],
   }))
@@ -141,6 +147,7 @@ export default function App() {
 
   return (
     <ThemeProvider theme={theme}>
+      <WordsContext.Provider value={W}>
       <CssBaseline />
       <Box sx={{ height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'clip' }}>
         <TopBar
@@ -167,6 +174,7 @@ export default function App() {
       </Box>
       <FeedbackDialog open={pop === 'feedback'} onClose={() => setPop(null)}
         page={settingsOpen ? 'Settings' : at === HOME ? 'Home' : TITLES[ORDER[at - 1]]} />
+      </WordsContext.Provider>
     </ThemeProvider>
   )
 }
