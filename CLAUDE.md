@@ -15,14 +15,18 @@ A proof of concept that turns the Programme Template spreadsheet into a web app:
 
 ## Commands
 
-All from `backend/`:
+Backend, from `backend/`:
 - Install: `pip install -r requirements.txt`
 - Set up the database: `python manage.py migrate`
 - Load the spreadsheet (empty database only): `python manage.py import_spreadsheet "path/to/Programme Template.xlsx"`
 - Run backend: `daphne config.asgi:application` (serves the API and the live-update WebSocket on port 8000)
 - Run tests: `pytest` (add `DATABASE_URL=postgres://...` to run them on PostgreSQL, as CI does)
-- Run frontend: TBD (step 3)
-- Screenshot check: TBD (Playwright, desktop and phone, light and dark)
+
+Frontend, from `frontend/` (needs the backend running):
+- Install: `npm install`
+- Run: `npm run dev`, then open http://localhost:5173 (passes `/api` and `/ws` to Django on port 8000)
+- Tests, lint and build: `npm test`, `npm run lint`, `npm run build`
+- Screenshot check: Playwright at 1920, 1280, 820 and 390 wide before every pull request
 
 ## Non-negotiables
 
@@ -38,24 +42,23 @@ All from `backend/`:
 - Layout: hairline-ruled Swiss grid (inspired by grids.obys.agency). Rules, not cards and shadows.
 - Font: Inter Tight as a stand-in. The brand font Bienvenue gets added after the POC.
 - Logo (chosen 27 Nov, version L11): BASELINE in caps, letters opened up (+8% tracking), cut horizontally through the middle. BASE stays whole; the top half of LINE sits 15% of a letter ahead. A line runs from the B to 150% of the word width. Page: https://claude.ai/artifact/Uwqy5KNUCv2RsZC2jsQk5G
-- The logo line colour follows the current page (`logoLine` in theme.ts): Home = Not started blue, Portfolio = In progress, Product = Milestone purple, Export = Completed green, Settings = Lime. Red is never a page colour; it's kept for warnings.
-- Top bar (agreed 27 Nov): logo top left (click goes home), its line runs to the right edge. On the line, left to right: feedback, sun/moon toggle (one button, not a slider), settings gear, profile. No page links and no date in the bar. Version label under the line on the right.
+- The logo line colour follows the current page: Home = the text colour, each page = its page colour, Settings = the action colour (lime). Red is never a page colour; it's kept for warnings.
+- Top bar (agreed 27 Nov): logo top left (click goes home), its line runs to the right edge. On the line, left to right: feedback, settings gear, profile. No page links and no date in the bar. Version label (`v` + package.json version) under the line on the right.
 - Each destination has one place to reach it. Settings lives only in the gear.
-- Base background is Paper white (#FFFFFF). The dark theme is Deep navy (#12222B) with Sky (#BEDAE5) text. The top bar is slim: logo left, four buttons on top of the line at the right, version label under the line. About 44px tall.
+- The top bar is slim: logo left, three buttons on top of the line at the right, version label under the line. 44px tall.
 - Screen space is precious: elements must earn their place. Navigation is a true vertical carousel: every page is a full-size panel in one stack, and choosing a page slides the stack so the page arrives at its final size (no morphing). Other pages show as thin tabs (a quarter of the bar height), passed ones at the top and upcoming ones at the bottom. Tabs fade out fast when you leave and back in after the slide.
-- Users will choose their own background colour (a setting per user). Options come only from the palette.
 - Must look bespoke, never generic or templated, even though it's built on MUI. Override MUI defaults through the theme (pill buttons, square paper, rules not shadows).
 
 ## Figma
 
-- theme.ts is the single source of truth. Its tokens are mirrored as Figma variables with the same names.
+- `frontend/src/theme.ts` and `frontend/src/colours.ts` are the single source of truth. Their tokens are mirrored as Figma variables with the same names.
 - Screens are pushed to Figma as editable frames with the Figma connector. Component names match MUI names (Button, Chip, AppBar, Table) so they line up with the MUI for Figma kit.
 - Don't rely on the Material UI Sync plugin. MUI suspended it in 2024.
 
 ## How we work
 
 - Design history: before starting a new concept, freeze the current one into /mnt/project-files/design-evolution/concept-N/ (wireframes.html plus PNGs of every page at 1280/820/390, 2x) and add a row to its README. James copies these into a "Design evolution" page in Figma.
-- Versions: design concepts are labelled "Concept 1", "Concept 2" and so on, shown in the top bar. Once real releases start, switch to semantic versions (v1.0.0: major.minor.patch), set from the release tag.
+- Versions: the wireframes were labelled "Concept 1" to "Concept 26". The real app uses semantic versions from `frontend/package.json` (v0.1.0 now; v1.0.0 at the first real release).
 
 1. Plan first: describe the change and get James's OK before writing code.
 2. Check your own work before showing it: run the tests, take screenshots, and fix what you see (aim for 2 to 3 passes).
