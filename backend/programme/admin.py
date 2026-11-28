@@ -1,10 +1,11 @@
+from django.utils.html import format_html
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
 from . import models
 
 admin.site.register(models.User, UserAdmin)
-admin.site.register([models.AppSettings, models.Workstream, models.Feedback, models.ProfileShare, models.ActivityLink])
+admin.site.register([models.AppSettings, models.Workstream, models.ProfileShare, models.ActivityLink])
 
 
 @admin.register(models.Product)
@@ -28,3 +29,15 @@ class ActivityHistoryAdmin(admin.ModelAdmin):
 @admin.register(models.Profile)
 class ProfileAdmin(admin.ModelAdmin):
     list_display = ["name", "owner", "is_default", "shared_with_everyone"]
+
+
+@admin.register(models.Feedback)
+class FeedbackAdmin(admin.ModelAdmin):
+    list_display = ["sent_at", "kind", "user", "page", "message"]
+    exclude = ["screenshot"]
+    readonly_fields = ["picture"]
+
+    @admin.display(description="Screenshot")
+    def picture(self, f):
+        # Only pictures are accepted when feedback is sent, so this is always an image.
+        return format_html('<img src="{}" style="max-width:900px;border:1px solid #ccc">', f.screenshot) if f.screenshot else "None"

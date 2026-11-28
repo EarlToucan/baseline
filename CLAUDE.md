@@ -46,9 +46,9 @@ Frontend, from `frontend/` (needs the backend running):
 - The logo line colour follows the current page: Home = the text colour, each page = its page colour, Settings = the action colour (lime). Red is never a page colour; it's kept for warnings.
 - Top bar (agreed 27 Nov): logo top left (click goes home), its line runs to the right edge. On the line, left to right: feedback, settings gear, profile. No page links and no date in the bar. Version label (`v` + package.json version) under the line on the right.
 - Each destination has one place to reach it. Settings lives only in the gear.
-- The top bar is slim: logo left, three buttons on top of the line at the right, version label under the line. 44px tall.
+- The top bar is 52px: the line cuts the logo through the middle (L11, LINE staggered); three square buttons stand on top of the line at the right and show their name on hover; version label under the line. (28 Nov)
 - Screen space is precious: elements must earn their place. Navigation is a true vertical carousel: every page is a full-size panel in one stack, and choosing a page slides the stack so the page arrives at its final size (no morphing). Other pages show as thin tabs (a quarter of the bar height), passed ones at the top and upcoming ones at the bottom. Tabs fade out fast when you leave and back in after the slide.
-- Must look bespoke, never generic or templated, even though it's built on MUI. Override MUI defaults through the theme (pill buttons, square paper, rules not shadows).
+- Must look bespoke, never generic or templated, even though it's built on MUI. Override MUI defaults through the theme (square buttons, square paper, rules not shadows).
 
 ## Figma
 
@@ -59,7 +59,7 @@ Frontend, from `frontend/` (needs the backend running):
 ## How we work
 
 - Design history: before starting a new concept, freeze the current one into /mnt/project-files/design-evolution/concept-N/ (wireframes.html plus PNGs of every page at 1280/820/390, 2x) and add a row to its README. James copies these into a "Design evolution" page in Figma.
-- Versions: the wireframes were labelled "Concept 1" to "Concept 26". The real app uses semantic versions from `frontend/package.json` (v0.1.0 now; v1.0.0 at the first real release).
+- Versions: the wireframes were labelled "Concept 1" to "Concept 27". The real app uses semantic versions from `frontend/package.json` (v0.2.0 now; v1.0.0 at the first real release).
 
 1. Plan first: describe the change and get James's OK before writing code.
 2. Check your own work before showing it: run the tests, take screenshots, and fix what you see (aim for 2 to 3 passes).
@@ -76,7 +76,7 @@ Frontend, from `frontend/` (needs the backend running):
 - Name ideas should feel like programme, portfolio, roadmap or Gantt tools.
 - The landing page fits on exactly one screen on every device: top bar, brilliance wall (which stretches to fill) and the index rows. No intro blocks, tagline bar or separate call to action. (27 Nov)
 - Animated visuals only run while someone interacts with them, stop when idle, respect reduced motion, and are built on the GPU (WebGL shader) in the real app, not as SVG filters. (27 Nov)
-- Settings is a half-height panel above the home page in the carousel. The gear is the only way in; Done, the logo or a click on the dimmed area below closes it. The home page never scrolls. Feedback is a popup; profile is a drop-down with Admin, User guide, SharePoint and Log out. (27 Nov)
+- Settings drops down from under the top bar over the page you're on, pushing it down under a light dim (28 Nov; replaces the half-height carousel panel). It holds Theme (4 built-in themes plus 4 custom slots), Timeline and Profile; products are managed from the Products page's product menu. The gear is the only way in; Done saves and closes, the gear or a click on the dimmed area closes without saving. The home page never scrolls. Feedback is a popup; profile is a drop-down with Admin, User guide, SharePoint and Log out. (27 Nov)
 - Every icon button toggles: a second click closes what the first opened (gear, feedback, profile). (27 Nov)
 - Protect screen space: a page's filters, actions and headline stats share its title bar; no separate filter or summary rows. (27 Nov)
 - Lists show everything by default (all products), with filters to narrow. (27 Nov)
@@ -87,3 +87,6 @@ Frontend, from `frontend/` (needs the backend running):
 - Thin carousel tabs grow to a full bar on hover and slide to their page on click; neighbouring tabs stay thin and move out of the way. (27 Nov)
 - Keep it simple: the app creates programmes and keeps track of them. No "who's looking at what" (no presence initials or editing markers). Saves by others still refresh open pages automatically. (28 Nov)
 - Sharing is by portfolio (28 Nov, plan pending James's OK): a portfolio holds products; sharing a portfolio gives that person all its products. Profiles are personal colours and filters.
+- Buttons are square everywhere (no pills). (28 Nov)
+- The home wall and everything else take their colours from the theme; the lime (action) band always runs through the middle of the wall. Home rows: number in the margin, page name lined up with the logo, recent items in fixed columns that line up row to row, a selector on the right. Recents are per person. (28 Nov)
+- Feedback can include a screenshot of the page (taken as the popup opens, shown as a thumbnail, untick to leave out). (28 Nov)

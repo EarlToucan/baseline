@@ -164,3 +164,21 @@ def test_people_list_for_sharing_has_names_not_emails(james, sam):
     people = client_for(sam).get("/api/users/").data
     assert {p["username"] for p in people} == {"james", "sam"}
     assert "email" not in people[0]
+
+
+def test_feedback_can_carry_a_screenshot_but_only_a_picture(james):
+    c = client_for(james)
+    shot = "data:image/jpeg;base64," + "A" * 1000
+    r = c.post("/api/feedback/", {"kind": "idea", "message": "Bigger bars", "page": "Products", "screenshot": shot}, format="json")
+    assert r.status_code == 201, r.data
+    r = c.post("/api/feedback/", {"kind": "idea", "message": "x", "screenshot": "javascript:alert(1)"}, format="json")
+    assert r.status_code == 400
+
+
+def test_a_profile_keeps_up_to_four_custom_themes(james):
+    c = client_for(james)
+    pid = c.get("/api/me/").data and Profile.objects.get(owner=james).pk
+    slot = {"name": "My orange", "colours": {"bg": "#12222B", "action": "#FF8800"}}
+    r = c.patch(f"/api/profiles/{pid}/", {"custom_themes": [slot, None, None, None]}, format="json")
+    assert r.status_code == 200 and r.data["custom_themes"][0]["name"] == "My orange"
+    assert c.patch(f"/api/profiles/{pid}/", {"custom_themes": [slot] * 5}, format="json").status_code == 400
