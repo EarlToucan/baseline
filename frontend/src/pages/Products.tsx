@@ -1,13 +1,16 @@
-// The Products page: one product sheet (P1 to P20) as a page, with editing.
-// The bar holds the product name (click "Products / P1" to switch), the Gantt range, a workstream filter and Add activity. Click a row to
-// edit it in the panel: on the right on desktop, under the table on tablet, full
-// screen on phones.
+// The Products page: one product sheet (P1 to P20) as a page, edited right in the
+// table (Concept 27; the side panel is gone). The bar holds the product name (click
+// "Products / P1" to switch, add, rename or remove products), the Gantt range, a
+// workstream filter, the Details fold and Add activity.
+//
+// Every change saves through the API with the version the page loaded, so nobody
+// overwrites someone else's edit: if someone saved first, their version shows and
+// the page says so.
 
 import { useEffect, useState, type ReactNode } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
-import Dialog from '@mui/material/Dialog'
 import Divider from '@mui/material/Divider'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
@@ -16,17 +19,15 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { api, apiAll, ApiError, type Activity, type AppSettings, type Product, type Workstream } from '../api'
-import { ActivityCards, ActivityTable } from '../components/ActivityTable'
-import EditPanel, { type Draft } from '../components/EditPanel'
+import { ActivityGrid } from '../components/ActivityGrid'
+import { FIELDS, type Change } from '../components/fields'
+import { ActivityCards } from '../components/ActivityTable'
 import { monthRange } from '../components/gantt'
 import RangeButton from '../components/RangeButton'
 import { useMenu } from '../components/useMenu'
+import { parseLinks } from '../editing'
 
 type Args = { on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void }
-
-const BLANK: Draft = { workstream: null, name: '', owner: '', type: 'Activity', status: 'Not started', start: null, end: null, baseline_end: null, percent_complete: null, on_roadmap: true, comments: '' }
-const toDraft = (a: Activity): Draft => ({ workstream: a.workstream, name: a.name, owner: a.owner, type: a.type, status: a.status, start: a.start, end: a.end, baseline_end: a.baseline_end, percent_complete: a.percent_complete, on_roadmap: a.on_roadmap, comments: a.comments })
-const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b)
 
 function problem(e: unknown): string {
   if (!(e instanceof ApiError)) return 'Could not save. Check your connection and try again.'
@@ -34,6 +35,8 @@ function problem(e: unknown): string {
   if (d && !d.detail) return Object.entries(d).map(([k, v]) => `${k.replace('_', ' ')}: ${([] as unknown[]).concat(v).join(' ')}`).join(' ')
   return e.message
 }
+
+const DETAILS_KEY = 'baseline.details'
 
 export function useProducts({ on, tick, productId, setProductId }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
   const phone = useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -43,12 +46,10 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   const [rows, setRows] = useState<Activity[] | null>(null)
   const [ws, setWs] = useState('')
   const [range, setRange] = useState({ from: '', to: '' })
-  const [selected, setSelected] = useState<number | 'new' | null>(null)
-  const [original, setOriginal] = useState<Activity | null>(null)
-  const [draft, setDraft] = useState<Draft>(BLANK)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [clash, setClash] = useState<Activity | null>(null)
+  const [details, setDetails] = useState(() => { try { return localStorage.getItem(DETAILS_KEY) !== 'off' } catch { return true } })
+  const [fresh, setFresh] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [reload, setReload] = useState(0)
   const productMenu = useMenu(), wsMenu = useMenu()
   const [naming, setNaming] = useState(false) // renaming the product in the title
   const [removing, setRemoving] = useState(false)
@@ -66,63 +67,86 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   useEffect(() => {
     if (!on || productId === null) return
     apiAll<Activity>(`activities/?product=${productId}`).then(setRows).catch(() => {})
-  }, [on, productId, tick])
+  }, [on, productId, tick, reload])
 
   const product = products.find((p) => p.id === productId)
-  const latest = original && rows?.find((r) => r.id === original.id)
-  const dirty = selected === 'new' ? !!draft.name.trim() : !!original && !same(draft, toDraft(original))
-  const changedElsewhere = !!latest && !!original && latest.version !== original.version
+  const put = (a: Activity) => setRows((rs) => rs && (rs.some((r) => r.id === a.id) ? rs.map((r) => (r.id === a.id ? a : r)) : [...rs, a]))
+  const switchProduct = (id: number) => { setWs(''); setRange({ from: '', to: '' }); setRows(null); setNote(''); setProductId(id); productMenu.close() }
 
-  // Someone else saved the row I have open: if I haven't changed anything, just show theirs.
-  if (latest && original && latest.version !== original.version && !dirty) {
-    setOriginal(latest)
-    setDraft(toDraft(latest))
-  }
-
-  const pick = (id: number) => {
-    const a = rows?.find((r) => r.id === id)
-    if (!a) return
-    setSelected(id); setOriginal(a); setDraft(toDraft(a)); setClash(null); setError('')
-  }
-  const add = () => {
-    setSelected('new'); setOriginal(null); setClash(null); setError('')
-    setDraft({ ...BLANK, workstream: workstreams.find((w) => w.name === ws)?.id ?? null })
-  }
-  const close = () => { setSelected(null); setOriginal(null); setClash(null); setError('') }
-  const switchProduct = (id: number) => { close(); setWs(''); setRange({ from: '', to: '' }); setRows(null); setProductId(id); productMenu.close() }
-
-  const save = async (over?: Activity) => {
-    if (productId === null) return
-    setBusy(true); setError('')
+  // Save one change to one activity. Returns false if it didn't save.
+  const change = async (a: Activity, c: Change): Promise<boolean> => {
     try {
-      const body = { ...draft, product: productId }
-      const a = original
-        ? await api<Activity>(`activities/${original.id}/`, { method: 'PUT', body: { ...body, version: (over ?? original).version } })
-        : await api<Activity>('activities/', { method: 'POST', body })
-      setRows((rs) => rs && (rs.some((r) => r.id === a.id) ? rs.map((r) => (r.id === a.id ? a : r)) : [...rs, a]))
-      setSelected(a.id); setOriginal(a); setDraft(toDraft(a)); setClash(null)
+      put(await api<Activity>(`activities/${a.id}/`, { method: 'PATCH', body: { ...c, version: a.version } }))
+      return true
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) setClash((e.data as { current: Activity }).current)
-      else setError(problem(e))
-    } finally {
-      setBusy(false)
+      if (e instanceof ApiError && e.status === 409) {
+        put((e.data as { current: Activity }).current)
+        setNote(`Someone else saved ${a.code} just before you, so it now shows their version. Make your change again if you still need it.`)
+      } else setNote(`${a.code}: ${problem(e)}`)
+      return false
     }
   }
-  const takeTheirs = () => {
-    if (!clash) return
-    setRows((rs) => rs && rs.map((r) => (r.id === clash.id ? clash : r)))
-    setOriginal(clash); setDraft(toDraft(clash)); setClash(null)
+
+  // "P1-02, P1-03 SS +2": add, change and remove links to match.
+  const setLinks = async (a: Activity, text: string) => {
+    const { links, bad } = parseLinks(text)
+    const byCode = new Map((rows ?? []).map((r) => [r.code.toUpperCase(), r]))
+    const unknown = links.filter((l) => !byCode.has(l.code)).map((l) => l.code)
+    if (bad.length || unknown.length) { setNote(`${a.code}: couldn't read ${[...bad, ...unknown].map((x) => `"${x}"`).join(', ')}. Use codes like P1-02, with FS, SS, FF or SF and a lag like +2 if needed.`); return }
+    try {
+      const want = new Map(links.map((l) => [byCode.get(l.code)!.id, l]))
+      for (const p of a.predecessors) {
+        const w = want.get(p.id)
+        if (!w) await api(`links/${p.link}/`, { method: 'DELETE' })
+        else if (w.type !== p.type || w.lag_days !== p.lag_days) await api(`links/${p.link}/`, { method: 'PATCH', body: { type: w.type, lag_days: w.lag_days } })
+        want.delete(p.id)
+      }
+      for (const [id, l] of want) await api('links/', { method: 'POST', body: { predecessor: id, successor: a.id, type: l.type, lag_days: l.lag_days } })
+      setNote('')
+    } catch (e) {
+      setNote(`${a.code}: ${problem(e)}`)
+    }
+    setReload((n) => n + 1)
   }
-  const keepMine = () => { const c = clash; setClash(null); if (c) save(c) }
 
-  const from = range.from || product?.gantt_from?.slice(0, 7) || settings?.default_gantt_from.slice(0, 7) || ''
-  const to = range.to || product?.gantt_to?.slice(0, 7) || settings?.default_gantt_to.slice(0, 7) || ''
-  const gantt = from && to && from <= to ? monthRange(from, to) : null
-  const today = settings?.today ?? ''
-  const names = [...new Set((rows ?? []).map((r) => r.workstream_name || 'No workstream'))]
-  const shown = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
+  // A block copied from Excel: fills down (and across) from the cell it was pasted into.
+  const paste = async (a: Activity, key: string, text: string) => {
+    const shown = FIELDS.filter((f) => details || !f.detail)
+    const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'))
+    const order = visible
+    const start = order.findIndex((r) => r.id === a.id), col = shown.findIndex((f) => f.key === key)
+    const problems: string[] = []
+    let saved = 0
+    for (let i = 0; i < lines.length; i++) {
+      const row = order[start + i]
+      if (!row) { problems.push(`${lines.length - i} more rows than the table has`); break }
+      let c: Change = {}, linkText: string | null = null
+      lines[i].forEach((cell, j) => {
+        const f = shown[col + j]
+        if (!f) return
+        if (f.kind === 'links') { linkText = cell; return }
+        const r = f.read!(cell, workstreams)
+        if (typeof r === 'string') problems.push(`${row.code}: ${r}`)
+        else c = { ...c, ...r }
+      })
+      if (Object.keys(c).length && await change(row, c)) saved++
+      if (linkText !== null) await setLinks(row, linkText)
+    }
+    setNote(problems.length ? `Pasted into ${saved} ${saved === 1 ? 'row' : 'rows'}. ${problems.slice(0, 3).join(' ')}` : '')
+  }
 
-  // Products are added, renamed and removed from the product menu (they used to live in Settings).
+  const add = async (after?: Activity) => {
+    if (productId === null) return
+    try {
+      const w = after ? undefined : workstreams.find((x) => x.name === ws)?.id
+      const a = await api<Activity>('activities/', { method: 'POST', body: { product: productId, name: 'New activity', type: 'Activity', status: 'Not started', on_roadmap: true, ...(after ? { insert_after: after.id } : { workstream: w ?? null }) } })
+      setFresh(a.id); setNote('')
+      if (after) setReload((n) => n + 1) // codes below moved down
+      else put(a)
+    } catch (e) { setNote(problem(e)) }
+  }
+
+  // Products are added, renamed and removed from the product menu.
   const addProduct = async () => {
     productMenu.close()
     const used = new Set(products.map((p) => p.code))
@@ -131,12 +155,12 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
     try {
       const p = await api<Product>('products/', { method: 'POST', body: { code: `P${n}`, name: 'New product', sort_order: n } })
       setProducts((ps) => [...ps, p]); switchProduct(p.id); setNaming(true)
-    } catch (e) { setError(problem(e)) }
+    } catch (e) { setNote(problem(e)) }
   }
   const rename = async (name: string) => {
     setNaming(false)
     if (!product || !name.trim() || name.trim() === product.name) return
-    try { const p = await api<Product>(`products/${product.id}/`, { method: 'PATCH', body: { name: name.trim() } }); setProducts((ps) => ps.map((x) => (x.id === p.id ? p : x))) } catch (e) { setError(problem(e)) }
+    try { const p = await api<Product>(`products/${product.id}/`, { method: 'PATCH', body: { name: name.trim() } }); setProducts((ps) => ps.map((x) => (x.id === p.id ? p : x))) } catch (e) { setNote(problem(e)) }
   }
   const removeProduct = async () => {
     setRemoving(false)
@@ -146,8 +170,16 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
       const rest = products.filter((p) => p.id !== product.id)
       setProducts(rest)
       if (rest.length) switchProduct(rest[0].id)
-    } catch (e) { setError(problem(e)) }
+    } catch (e) { setNote(problem(e)) }
   }
+
+  const from = range.from || product?.gantt_from?.slice(0, 7) || settings?.default_gantt_from.slice(0, 7) || ''
+  const to = range.to || product?.gantt_to?.slice(0, 7) || settings?.default_gantt_to.slice(0, 7) || ''
+  const gantt = from && to && from <= to ? monthRange(from, to) : null
+  const today = settings?.today ?? ''
+  const names = [...new Set((rows ?? []).map((r) => r.workstream_name || 'No workstream'))]
+  const visible = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
+  const fold = () => { const d = !details; setDetails(d); try { localStorage.setItem(DETAILS_KEY, d ? 'on' : 'off') } catch { /* private window */ } }
 
   const heading = (
     <Box sx={{ flex: '0 1 auto', minWidth: 0, pb: 1.75, pr: 1.25 }}>
@@ -184,38 +216,30 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
     <Stack direction="row" useFlexGap sx={{ flex: '1 1 auto', justifyContent: { md: 'flex-end' }, alignItems: 'center', flexWrap: 'wrap', gap: 0.75, pb: 1.75 }}>
       <RangeButton prefix="Gantt: " from={from} to={to} onChange={(p) => setRange((r) => ({ from: p.from ?? (r.from || from), to: p.to ?? (r.to || to) }))} onReset={() => setRange({ from: '', to: '' })} />
       <Button aria-haspopup="menu" onClick={wsMenu.open}>Workstream: {ws || 'All'}</Button>
-      <Button variant="contained" onClick={add}>Add activity</Button>
+      <Button aria-pressed={details} onClick={fold} title={details ? 'Hide the detail columns' : 'Show every column'}>Details {details ? '◂' : '▸'}</Button>
+      <Button variant="contained" onClick={() => add()}>Add activity</Button>
       <Menu anchorEl={wsMenu.el} open={!!wsMenu.el} onClose={wsMenu.close}>
         {['', ...names].map((w) => <MenuItem key={w} dense selected={ws === w} onClick={() => { setWs(w); wsMenu.close() }}>{w || 'All workstreams'}</MenuItem>)}
       </Menu>
     </Stack>
   )
 
-  const panel = selected !== null && (
-    <EditPanel
-      title={selected === 'new' ? 'New activity' : `Edit ${original?.code} · ${original?.name}`}
-      draft={draft} workstreams={workstreams} today={today} busy={busy} dirty={dirty} error={error}
-      clash={clash} changedElsewhere={changedElsewhere && dirty}
-      onChange={(p) => setDraft((d) => ({ ...d, ...p }))} onSave={() => save()} onCancel={close}
-      onTakeTheirs={takeTheirs} onKeepMine={keepMine}
-    />
-  )
-  const list = { rows: shown, range: gantt, today, selected, onPick: pick }
-
   const body = rows === null ? null : (
-    <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, height: { lg: '100%' } }}>
-      <Box sx={{ flex: '1 1 auto', minWidth: 0, overflow: { lg: 'auto' } }}>
-        {!shown.length
-          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>No activities yet. Use Add activity to start.</Typography>
-          : phone ? <ActivityCards {...list} /> : <ActivityTable {...list} />}
-      </Box>
-      {!phone && (
-        <Box sx={{ display: { xs: selected === null ? 'none' : 'block', lg: 'block' }, flex: { lg: '0 0 360px' }, overflow: { lg: 'auto' },
-          borderLeft: { lg: 1 }, borderTop: { xs: 1, lg: 0 }, borderColor: { xs: 'divider', lg: 'divider' }, bgcolor: 'surface.base' }}>
-          {panel || <Typography sx={{ p: 2, color: 'text.secondary', fontSize: 13 }}>Click an activity to edit it, or use Add activity.</Typography>}
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {note && (
+        <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 4, py: 0.75, fontSize: 13, borderBottom: 1, borderColor: 'divider', bgcolor: 'surface.base', flex: 'none' }}>
+          <Box sx={{ width: 8, height: 8, bgcolor: 'error.main', flex: 'none' }} />
+          <Box sx={{ flex: 1 }}>{note}</Box>
+          <Button variant="text" onClick={() => setNote('')}>OK</Button>
         </Box>
       )}
-      <Dialog fullScreen open={phone && selected !== null} onClose={close} slotProps={{ paper: { sx: { m: 0, width: '100%' } } }}>{panel}</Dialog>
+      <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
+        {!visible.length
+          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>No activities yet. Use Add activity to start.</Typography>
+          : phone ? <ActivityCards rows={visible} range={gantt} today={today} selected={null} onPick={() => {}} />
+          : <ActivityGrid rows={visible} workstreams={workstreams} range={gantt} today={today} fy={settings?.fy_start_month ?? 4}
+              details={details} fresh={fresh} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} problem={setNote} />}
+      </Box>
     </Box>
   )
 
