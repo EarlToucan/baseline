@@ -1,0 +1,154 @@
+// One product's activities as an editable table with a sideways-scrolling Gantt
+// (Concept 27). There's no side panel any more: every field is a cell.
+//
+// - Click a cell and type; it saves when you leave the cell or press Enter (Escape
+//   puts it back). Status, type and workstream are drop-downs; Map is a tick box.
+// - Paste a column (or a block) copied from Excel into a cell and it fills that cell
+//   and the ones below it (and to the right, for a block).
+// - "Depends on" takes links such as "P1-02, P1-03 SS +2".
+// - Hover the line between two rows: it opens around a plus. Click to add a row there;
+//   the codes below move down one.
+// - Hover a bar: everything it depends on stays lit, the rest fades, and the chain
+//   that sets its date (its critical path) is outlined in lime.
+// - "Details" folds the middle columns away, leaving ID, Activity and Flag.
+
+import { useState, type ClipboardEvent, type ReactNode } from 'react'
+import Box from '@mui/material/Box'
+import { useTheme, type Theme } from '@mui/material/styles'
+import type { Activity, Workstream } from '../api'
+import { dependsOn, linksText } from '../editing'
+import { FIELDS, type Field } from './fields'
+import { fonts } from '../theme'
+import { Bar, FlagCell } from './Bars'
+import GanttGrid, { type Col, type GridRow } from './GanttGrid'
+import { shortDate, type Range } from './gantt'
+export type { Change } from './fields'
+import type { Change } from './fields'
+import { groups } from './groups'
+
+type Props = {
+  rows: Activity[]; workstreams: Workstream[]; range: Range | null; today: string; fy: number
+  details: boolean; fresh: number | null // the row just added: its name gets the cursor
+  onChange: (a: Activity, change: Change) => void
+  onLinks: (a: Activity, text: string) => void
+  onPaste: (a: Activity, field: string, text: string) => void
+  onInsert: (after: Activity) => void
+  problem: (message: string) => void
+}
+
+// One editable cell. It looks like plain text until you hover (a hairline) or click (an outline).
+function Cell({ f, a, ws, autoFocus, onCommit, onPaste }: { f: Field; a: Activity; ws: Workstream[]; autoFocus?: boolean; onCommit: (text: string) => void; onPaste: (text: string) => void }) {
+  const [text, setText] = useState<string | null>(null)
+  const raw = f.text(a)
+  const sx = {
+    width: '100%', height: '100%', px: '10px', border: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', fontSize: 13, outline: 'none',
+    textAlign: f.align ?? 'left', textOverflow: 'ellipsis', cursor: 'text',
+    '&:hover': { boxShadow: (t: Theme) => `inset 0 0 0 1px ${t.palette.divider}` },
+    '&:focus': { boxShadow: (t: Theme) => `inset 0 0 0 1.5px ${t.palette.primary.main}`, bgcolor: 'surface.raise' },
+  }
+  const paste = (e: ClipboardEvent) => {
+    const t = e.clipboardData.getData('text/plain')
+    if (/[\t\n]/.test(t.replace(/\r?\n$/, ''))) { e.preventDefault(); setText(null); onPaste(t) }
+  }
+  if (f.kind === 'select') {
+    return (
+      <Box component="select" aria-label={`${f.label} for ${a.code}`} value={raw} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => onCommit(e.target.value)} onPaste={paste}
+        sx={{ ...sx, cursor: 'pointer', appearance: 'none', '& option': { bgcolor: 'background.paper' } }}>
+        {f.options!(ws).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </Box>
+    )
+  }
+  if (f.kind === 'check') {
+    return <Box component="input" type="checkbox" aria-label={`On roadmap: ${a.code}`} checked={a.on_roadmap} onChange={(e: React.ChangeEvent<HTMLInputElement>) => onCommit(e.target.checked ? 'y' : '')}
+      onPaste={paste} sx={{ m: 'auto', accentColor: (t: Theme) => t.palette.primary.main, cursor: 'pointer' }} />
+  }
+  return (
+    <Box component="input" aria-label={`${f.label} for ${a.code}`} spellCheck={false} autoFocus={autoFocus}
+      value={text ?? (f.show?.(a) ?? raw)}
+      onFocus={(e: React.FocusEvent<HTMLInputElement>) => { setText(f.kind === 'date' ? (raw ? shortDate(raw) : '') : raw); requestAnimationFrame(() => e.target.select()) }}
+      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setText(e.target.value)}
+      onBlur={() => { const before = f.kind === 'date' ? (raw ? shortDate(raw) : '') : raw; if (text !== null && text !== before) onCommit(text); setText(null) }}
+      onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Escape') { setText(null); requestAnimationFrame(() => e.currentTarget?.blur()) }
+      }}
+      onPaste={paste} sx={sx} />
+  )
+}
+
+// The line between two rows, which opens around a plus when you hover it.
+function Seam({ width, after, onClick }: { width: number; after: Activity; onClick: () => void }) {
+  const { palette } = useTheme()
+  const cx = 35, mid = 14, r = 9, wide = 34
+  const lid = (y: number) => `M0 ${mid}H${cx - wide}C${cx - 14} ${mid} ${cx - r - 2} ${y} ${cx} ${y}C${cx + r + 2} ${y} ${cx + 14} ${mid} ${cx + wide} ${mid}H${width}`
+  return (
+    <Box component="button" type="button" aria-label={`Add a row after ${after.code}`} onClick={(e) => { e.stopPropagation(); onClick() }}
+      sx={{ position: 'absolute', left: 0, bottom: -7, width, height: 14, p: 0, border: 0, bgcolor: 'transparent', cursor: 'pointer', zIndex: 6,
+        '& svg': { position: 'absolute', left: 0, top: -7, overflow: 'visible', opacity: 0, transition: 'opacity .15s' },
+        '& .lid': { transformOrigin: `${cx}px ${mid}px`, transform: 'scaleY(.2)', transition: 'transform .18s ease-out' },
+        '& .tip': { position: 'absolute', left: cx + wide + 8, top: -1, fontFamily: fonts.mono, fontSize: 11, color: 'text.secondary', bgcolor: 'background.default', px: 0.75, whiteSpace: 'nowrap', opacity: 0, transition: 'opacity .15s' },
+        '&:hover svg, &:focus-visible svg, &:hover .tip, &:focus-visible .tip': { opacity: 1 },
+        '&:hover .lid, &:focus-visible .lid': { transform: 'none' },
+        '&:focus-visible': { outline: 'none' },
+        '@media (prefers-reduced-motion: reduce)': { '& svg, & .lid, & .tip': { transition: 'none' } } }}>
+      <svg width={width} height={28} aria-hidden>
+        <g className="lid" fill="none" stroke={palette.text.secondary} strokeWidth={1.5}>
+          <path d={lid(mid - r)} /><path d={lid(mid + r)} />
+        </g>
+        <path d={`M${cx - 4} ${mid}H${cx + 4}M${cx} ${mid - 4}V${mid + 4}`} stroke={palette.text.primary} strokeWidth={1.5} />
+      </svg>
+      <span className="tip">Add after {after.code}</span>
+    </Box>
+  )
+}
+
+export function ActivityGrid(p: Props) {
+  const [hover, setHover] = useState<number | null>(null)
+  const fields = FIELDS.filter((f) => p.details || !f.detail)
+  const cols: Col[] = [
+    { key: 'code', label: 'ID', width: 70 },
+    ...fields.map((f) => ({ key: f.key, label: f.label, width: f.width, align: f.align })),
+    { key: 'flag', label: 'Flag', width: 112 },
+  ]
+  const L = cols.reduce((n, c) => n + c.width, 0)
+  const lit = hover !== null ? dependsOn(p.rows, hover) : null
+
+  const commit = (a: Activity, f: Field, text: string) => {
+    if (f.kind === 'links') return p.onLinks(a, text)
+    const change = f.read!(text, p.workstreams)
+    if (typeof change === 'string') p.problem(`${a.code}: ${change}`)
+    else p.onChange(a, change)
+  }
+
+  const out: GridRow[] = []
+  for (const [ws, items] of groups(p.rows)) {
+    out.push({ key: `g${ws}`, group: `${ws} · ${items.length} ${items.length === 1 ? 'activity' : 'activities'}` })
+    for (const a of items) {
+      const cells: ReactNode[] = [
+        <Box key="code" component="span" sx={{ fontFamily: fonts.mono, fontSize: 12, color: 'text.secondary' }}>{a.code}</Box>,
+        ...fields.map((f) => (
+          <Box key={f.key} className="fill" sx={{ width: '100%', height: '100%', display: 'flex' }}>
+            <Cell key={a.id + f.key + a.version} f={f} a={a} ws={p.workstreams} autoFocus={f.key === 'name' && p.fresh === a.id}
+              onCommit={(t) => commit(a, f, t)} onPaste={(t) => p.onPaste(a, f.key, t)} />
+          </Box>
+        )),
+        <FlagCell key="flag" flag={a.flag} />,
+      ]
+      const onPath = lit?.critical.has(a.id)
+      out.push({
+        key: a.id, cells,
+        dim: !!lit && hover !== a.id && !lit.all.has(a.id),
+        className: onPath ? 'critical' : undefined,
+        seam: <Seam width={L} after={a} onClick={() => p.onInsert(a)} />,
+        timeline: p.range && (
+          <Box sx={{ position: 'absolute', inset: 0, ...(onPath && { '& > div:first-of-type': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }) }}>
+            <Bar range={p.range} start={a.start} end={a.end} baseline={a.baseline_end} status={a.status} percent={a.percent_complete} milestone={a.type === 'Milestone'}
+              label={`${a.code} ${a.name}${a.predecessors.length ? ` · depends on ${linksText(a)}` : ''}`}
+              onEnter={() => setHover(a.id)} onLeave={() => setHover(null)} />
+          </Box>
+        ),
+      })
+    }
+  }
+  return <GanttGrid label="Activities" cols={cols} rows={out} range={p.range} fy={p.fy} today={p.today} />
+}

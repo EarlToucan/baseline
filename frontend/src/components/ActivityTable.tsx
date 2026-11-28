@@ -1,20 +1,13 @@
-// One product's activities, grouped by workstream: a table with a Gantt column on
-// tablet and desktop, cards on phones. Milestones are diamonds.
+// One product's activities as cards on phones (paused; desktop uses ActivityGrid).
+// Milestones are diamonds.
 
-import { Fragment } from 'react'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell from '@mui/material/TableCell'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useTheme } from '@mui/material/styles'
 import type { Activity } from '../api'
 import FlagChip from './FlagChip'
 import { dayMonth, span, week, type Range } from './gantt'
-import { MonthHeader, MonthLines } from './Rollup'
 import { groups } from './groups'
 
 type Props = {
@@ -51,63 +44,6 @@ function TodayBand({ range, today, thin }: { range: Range; today: string; thin?:
   const w = today ? week(range, today) : null
   if (!w) return null
   return <Box aria-hidden sx={{ position: 'absolute', top: 0, bottom: 0, left: `${w.left * 100}%`, width: thin ? 3 : `max(3px, ${w.width * 100}%)`, bgcolor: 'primary.main', opacity: thin ? 1 : 0.85 }} />
-}
-
-export function ActivityTable({ rows, range, today, selected, onPick }: Props) {
-  const less = { display: { sm: 'none', xl: 'table-cell' } } // hidden on tablet and laptop
-  const wide = { display: { sm: 'none', md: 'table-cell' } } // hidden on tablet
-  const gantt = { p: 0, width: { sm: '45%', xl: '50%' }, minWidth: 200, position: 'relative', borderLeft: 1, borderLeftColor: 'divider' }
-  return (
-    <Table stickyHeader size="small" aria-label="Activities">
-      <TableHead>
-        <TableRow>
-          <TableCell>ID</TableCell>
-          <TableCell>Activity</TableCell>
-          <TableCell sx={less}>Owner</TableCell>
-          <TableCell sx={wide}>Start</TableCell>
-          <TableCell>End</TableCell>
-          <TableCell sx={less}>Status</TableCell>
-          <TableCell align="right" title="Percent complete">%</TableCell>
-          <TableCell sx={less} title="On roadmap">Map</TableCell>
-          <TableCell>Flag</TableCell>
-          <TableCell sx={gantt}>{range && <MonthHeader range={range} />}</TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {groups(rows).map(([ws, items]) => (
-          <Fragment key={ws}>
-            <TableRow>
-              <TableCell colSpan={10} sx={{ bgcolor: 'surface.base', fontWeight: 500, py: 0.75 }}>
-                {ws} · {items.length} {items.length === 1 ? 'activity' : 'activities'}
-              </TableCell>
-            </TableRow>
-            {items.map((a) => (
-              <TableRow key={a.id} hover selected={selected === a.id} tabIndex={0} onClick={() => onPick(a.id)}
-                onKeyDown={(e) => { if (e.key === 'Enter') onPick(a.id) }}
-                sx={{ cursor: 'pointer', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
-                <TableCell sx={{ color: 'text.secondary' }}>{a.code}</TableCell>
-                <TableCell>
-                  <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-                    <Box component="span" sx={{ maxWidth: { sm: 180, lg: 240 }, overflow: 'hidden', textOverflow: 'ellipsis' }} title={a.name}>{a.name}</Box>
-                  </Stack>
-                </TableCell>
-                <TableCell sx={less}>{a.owner}</TableCell>
-                <TableCell sx={wide}>{dayMonth(a.start)}</TableCell>
-                <TableCell>{dayMonth(a.end)}</TableCell>
-                <TableCell sx={less}>{a.status}</TableCell>
-                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{a.percent_complete ?? ''}</TableCell>
-                <TableCell sx={less}>{a.on_roadmap ? 'Y' : ''}</TableCell>
-                <TableCell><FlagChip flag={a.flag} /></TableCell>
-                <TableCell sx={gantt}>
-                  {range && <Box sx={{ position: 'absolute', inset: 0 }}><MonthLines range={range} /><TodayBand range={range} today={today} /><Marks a={a} range={range} thick={12} /></Box>}
-                </TableCell>
-              </TableRow>
-            ))}
-          </Fragment>
-        ))}
-      </TableBody>
-    </Table>
-  )
 }
 
 export function ActivityCards({ rows, range, today, onPick }: Props) {

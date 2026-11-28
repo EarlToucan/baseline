@@ -182,3 +182,20 @@ def test_a_profile_keeps_up_to_four_custom_themes(james):
     r = c.patch(f"/api/profiles/{pid}/", {"custom_themes": [slot, None, None, None]}, format="json")
     assert r.status_code == 200 and r.data["custom_themes"][0]["name"] == "My orange"
     assert c.patch(f"/api/profiles/{pid}/", {"custom_themes": [slot] * 5}, format="json").status_code == 400
+
+
+def test_inserting_a_row_moves_the_codes_below_down_and_keeps_links(james, product):
+    from programme.models import ActivityLink
+    c = client_for(james)
+    a1 = product.activities.get()
+    a2 = Activity.objects.create(product=product, code="P1-02", name="Build", sort_order=1)
+    a3 = Activity.objects.create(product=product, code="P1-03", name="Test", sort_order=2)
+    ActivityLink.objects.create(predecessor=a2, successor=a3)
+    r = c.post("/api/activities/", {"product": product.pk, "name": "Design", "insert_after": a1.pk}, format="json")
+    assert r.status_code == 201, r.data
+    assert r.data["code"] == "P1-02"
+    codes = list(product.activities.order_by("sort_order", "id").values_list("code", "name"))
+    assert codes == [("P1-01", "Planning"), ("P1-02", "Design"), ("P1-03", "Build"), ("P1-04", "Test")]
+    a3.refresh_from_db()
+    assert a3.predecessor_links.get().predecessor.code == "P1-03"
+    assert ActivityHistory.objects.filter(activity=a3, changes__code=["P1-03", "P1-04"]).exists()

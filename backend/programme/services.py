@@ -147,6 +147,35 @@ def save_activity(activity: Activity, data: dict, user, expected_version=None):
     return activity
 
 
+def _code_number(code):
+    head, _, n = code.rpartition("-")
+    return (head, int(n)) if head and n.isdigit() else (None, None)
+
+
+@transaction.atomic
+def insert_activity(after: Activity, data: dict, user):
+    """Add an activity straight after another one. Everything below moves down one place
+    and its code goes up by one (P1-03 becomes P1-04), each through save_activity, so
+    history, versions and live updates work as for any edit. Links follow the activity,
+    not the code, so they stay right."""
+    rows = list(Activity.objects.select_for_update().filter(product_id=after.product_id)
+                .order_by("sort_order", "id"))
+    below = rows[rows.index(next(r for r in rows if r.pk == after.pk)) + 1:]
+    head, n = _code_number(after.code)
+    # Bottom first, so each new code is free by the time it's used.
+    for r in reversed(below):
+        change = {"sort_order": r.sort_order + 1}
+        h, m = _code_number(r.code)
+        if h == head and m is not None and n is not None and m > n:
+            change["code"] = f"{h}-{m + 1:02d}"
+        save_activity(r, change, user)
+    data = {"workstream": after.workstream, **data, "product_id": after.product_id, "sort_order": after.sort_order + 1}
+    data.pop("code", None)
+    if n is not None:
+        data["code"] = f"{head}-{n + 1:02d}"  # freed up by the move above
+    return save_activity(Activity(), data, user)
+
+
 class LinkProblem(Exception):
     """A link that can't be saved, in words a person can act on."""
 

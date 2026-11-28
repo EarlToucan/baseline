@@ -4,7 +4,7 @@ from django.http import HttpResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
@@ -154,7 +154,16 @@ class ActivityViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), "today": AppSettings.get().today()}
 
     def perform_create(self, serializer):
-        serializer.instance = services.save_activity(Activity(), serializer.validated_data, self.request.user)
+        """Send "insert_after": <id> to add the activity straight after that one (codes below move down)."""
+        data = serializer.validated_data
+        if after := self.request.data.get("insert_after"):
+            after = Activity.objects.filter(pk=after, product=data["product"]).first()
+            if after is None:
+                raise ValidationError({"insert_after": "That activity isn't in this product."})
+            data = {k: v for k, v in data.items() if k != "product"}
+            serializer.instance = services.insert_activity(after, data, self.request.user)
+        else:
+            serializer.instance = services.save_activity(Activity(), data, self.request.user)
 
     def update(self, request, *args, **kwargs):
         """Send the version you loaded. If someone saved in between you get 409 and their version."""
