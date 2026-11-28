@@ -8,11 +8,21 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
-from . import live, schedule_xml, services
-from .models import Activity, ActivityLink, AppSettings, Feedback, Product, Profile, ProfileShare, User, Workstream
+from . import access, live, schedule_xml, services
+from .models import (Activity, ActivityLink, AppSettings, Feedback, Portfolio, PortfolioShare, Product, Profile,
+                     ProfileShare, User, Workstream)
 from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer, LinkSerializer,
-                          FeedbackSerializer, ProductSerializer, ProfileSerializer,
-                          ProfileShareSerializer, UserSerializer, WorkstreamSerializer)
+                          FeedbackSerializer, PortfolioSerializer, PortfolioShareSerializer, ProductSerializer,
+                          ProfileSerializer, ProfileShareSerializer, UserSerializer, WorkstreamSerializer)
+
+
+def need_edit(user, portfolio):
+    """Stop the request unless this person can change things in this portfolio."""
+    a = access.access(user, portfolio)
+    if a is None:
+        raise PermissionDenied("That portfolio isn't shared with you.")
+    if a == "view":
+        raise PermissionDenied(f"{portfolio.name} is shared with you to view, not to change.")
 
 
 class AdminCanChange(BasePermission):
@@ -81,19 +91,77 @@ def app_settings(request):
     return Response(AppSettingsSerializer(s).data)
 
 
-class ProductViewSet(viewsets.ModelViewSet):
-    serializer_class = ProductSerializer
-    queryset = Product.objects.all()
+class PortfolioViewSet(viewsets.ModelViewSet):
+    """The portfolios I own or that are shared with me (admins see them all)."""
+
+    serializer_class = PortfolioSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        return access.portfolios(self.request.user).select_related("owner").prefetch_related("shares")
 
     def perform_create(self, serializer):
+        p = serializer.save(owner=self.request.user)
+        live.send(live.PROGRAMME, {"event": "portfolio.created", "portfolio": p.pk})
+
+    def perform_update(self, serializer):
+        need_edit(self.request.user, serializer.instance)
+        p = serializer.save()
+        live.send(live.PROGRAMME, {"event": "portfolio.updated", "portfolio": p.pk})
+
+    def destroy(self, request, *args, **kwargs):
+        p = self.get_object()
+        if access.access(request.user, p) != "owner":
+            raise PermissionDenied("Only the owner can remove a portfolio.")
+        if p.products.filter(archived=False).exists():
+            return Response({"detail": "Move or remove its products first."}, status=status.HTTP_400_BAD_REQUEST)
+        pk = p.pk
+        p.products.update(portfolio=None)  # only archived ones are left; they stay archived
+        p.delete()
+        live.send(live.PROGRAMME, {"event": "portfolio.deleted", "portfolio": pk})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post", "delete"])
+    def share(self, request, pk=None):
+        """POST {"user": id, "can_edit": bool} shares (view, or view and edit); DELETE {"user": id} stops."""
+        p = self.get_object()
+        if access.access(request.user, p) != "owner":
+            raise PermissionDenied("Only the owner can share this portfolio.")
+        if request.method == "DELETE":
+            p.shares.filter(user_id=request.data.get("user")).delete()
+        else:
+            ser = PortfolioShareSerializer(data=request.data)
+            ser.is_valid(raise_exception=True)
+            PortfolioShare.objects.update_or_create(
+                portfolio=p, user=ser.validated_data["user"],
+                defaults={"can_edit": ser.validated_data.get("can_edit", False), "shared_by": request.user})
+        live.send(live.PROGRAMME, {"event": "portfolio.shared", "portfolio": p.pk})
+        return Response(self.get_serializer(p).data)
+
+
+class ProductViewSet(viewsets.ModelViewSet):
+    serializer_class = ProductSerializer
+
+    def get_queryset(self):
+        return Product.objects.filter(access.products_filter(self.request.user)).select_related("portfolio")
+
+    def perform_create(self, serializer):
+        portfolio = serializer.validated_data.get("portfolio")
+        if portfolio is None and not self.request.user.is_staff:
+            raise ValidationError({"portfolio": "Pick the portfolio it belongs to."})
+        need_edit(self.request.user, portfolio)
         live.product_changed(serializer.save(), "created")
 
     def perform_update(self, serializer):
+        need_edit(self.request.user, serializer.instance.portfolio)
+        if "portfolio" in serializer.validated_data:
+            need_edit(self.request.user, serializer.validated_data["portfolio"])
         live.product_changed(serializer.save(), "updated")
 
     def destroy(self, request, *args, **kwargs):
         """Products are archived, never deleted."""
         p = self.get_object()
+        need_edit(request.user, p.portfolio)
         p.archived = True
         p.save(update_fields=["archived"])
         live.product_changed(p, "archived")
@@ -111,7 +179,9 @@ class LinkViewSet(viewsets.ModelViewSet):
     serializer_class = LinkSerializer
 
     def get_queryset(self):
-        qs = ActivityLink.objects.select_related("predecessor", "successor")
+        f = access.products_filter(self.request.user, "predecessor__product__")
+        qs = (ActivityLink.objects.select_related("predecessor", "successor")
+              .filter(f).filter(access.products_filter(self.request.user, "successor__product__")))
         if p := self.request.query_params.get("product"):
             qs = qs.filter(Q(predecessor__product_id=p) | Q(successor__product_id=p))
         if a := self.request.query_params.get("activity"):
@@ -120,6 +190,11 @@ class LinkViewSet(viewsets.ModelViewSet):
 
     def _save(self, serializer, link):
         serializer.is_valid(raise_exception=True)
+        successor = serializer.validated_data.get("successor") or link.successor
+        predecessor = serializer.validated_data.get("predecessor") or link.predecessor
+        need_edit(self.request.user, successor.product.portfolio)
+        if access.access(self.request.user, predecessor.product.portfolio) is None:
+            raise PermissionDenied("That activity isn't shared with you.")
         try:
             link = services.save_link(link, serializer.validated_data, self.request.user)
         except services.LinkProblem as e:
@@ -137,7 +212,9 @@ class LinkViewSet(viewsets.ModelViewSet):
         return self._save(self.get_serializer(link, data=request.data, partial=kwargs.get("partial", False)), link)
 
     def destroy(self, request, *args, **kwargs):
-        services.delete_link(self.get_object(), request.user)
+        link = self.get_object()
+        need_edit(request.user, link.successor.product.portfolio)
+        services.delete_link(link, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -145,7 +222,8 @@ class ActivityViewSet(viewsets.ModelViewSet):
     serializer_class = ActivitySerializer
 
     def get_queryset(self):
-        qs = Activity.objects.select_related("workstream").prefetch_related("predecessor_links__predecessor")
+        qs = (Activity.objects.filter(access.products_filter(self.request.user, "product__"))
+              .select_related("workstream", "product__portfolio").prefetch_related("predecessor_links__predecessor"))
         if p := self.request.query_params.get("product"):
             qs = qs.filter(product_id=p)
         return qs
@@ -156,6 +234,7 @@ class ActivityViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         """Send "insert_after": <id> to add the activity straight after that one (codes below move down)."""
         data = serializer.validated_data
+        need_edit(self.request.user, data["product"].portfolio)
         if after := self.request.data.get("insert_after"):
             after = Activity.objects.filter(pk=after, product=data["product"]).first()
             if after is None:
@@ -168,8 +247,11 @@ class ActivityViewSet(viewsets.ModelViewSet):
     def update(self, request, *args, **kwargs):
         """Send the version you loaded. If someone saved in between you get 409 and their version."""
         activity = self.get_object()
+        need_edit(request.user, activity.product.portfolio)
         ser = self.get_serializer(activity, data=request.data, partial=kwargs.get("partial", False))
         ser.is_valid(raise_exception=True)
+        if "product" in ser.validated_data:
+            need_edit(request.user, ser.validated_data["product"].portfolio)
         expected = request.data.get("version")
         try:
             services.save_activity(activity, ser.validated_data, request.user,
@@ -182,6 +264,7 @@ class ActivityViewSet(viewsets.ModelViewSet):
 
     def destroy(self, request, *args, **kwargs):
         a = self.get_object()
+        need_edit(request.user, a.product.portfolio)
         a.delete()
         live.activity_changed(a, "deleted")
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -255,7 +338,7 @@ class FeedbackViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, viewsets.G
 
 @api_view(["GET"])
 def programme(request):
-    return Response(services.programme(request.query_params.get("include", "Roadmap items only")))
+    return Response(services.programme(request.query_params.get("include", "Roadmap items only"), request.user))
 
 
 def _filters(request):
@@ -265,12 +348,12 @@ def _filters(request):
 
 @api_view(["GET"])
 def export_preview(request):
-    return Response(services.export_rows(_filters(request)))
+    return Response(services.export_rows(_filters(request), request.user))
 
 
 @api_view(["GET"])
 def export_csv(request):
-    resp = HttpResponse(services.export_csv(_filters(request)), content_type="text/csv; charset=utf-8")
+    resp = HttpResponse(services.export_csv(_filters(request), request.user), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="baseline-figma-export.csv"'
     return resp
 
@@ -285,7 +368,7 @@ def export_xml(request):
     fn, name = XML_FORMATS.get(request.query_params.get("kind", ""), (None, None))
     if not fn:
         return Response({"detail": "Kind is msp or p6."}, status=status.HTTP_400_BAD_REQUEST)
-    acts = services.export_activities(_filters(request))
+    acts = services.export_activities(_filters(request), request.user)
     resp = HttpResponse(getattr(schedule_xml, fn)(acts), content_type="application/xml; charset=utf-8")
     if request.query_params.get("preview") != "1":
         resp["Content-Disposition"] = f'attachment; filename="{name}"'

@@ -25,6 +25,8 @@ class AppSettings(models.Model):
     data_date = models.DateField(null=True, blank=True, help_text="Blank means today.")
     fy_start_month = models.PositiveSmallIntegerField(default=1)
     colours = models.JSONField(default=dict, blank=True)
+    item_word = models.CharField(max_length=10, choices=[("Product", "Product"), ("Project", "Project")],
+                                 default="Product", help_text="What the app calls the things in a portfolio.")
 
     class Meta:
         verbose_name_plural = "app settings"
@@ -50,7 +52,39 @@ class AppSettings(models.Model):
         return {**rules.DEFAULT_COLOURS, **(self.colours or {})}
 
 
+class Portfolio(models.Model):
+    """A group of products. Sharing a portfolio shares every product in it."""
+
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name="portfolios")
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+
+    def __str__(self):
+        return self.name
+
+
+class PortfolioShare(models.Model):
+    """Someone a portfolio is shared with: they can view it, or view and edit it."""
+
+    portfolio = models.ForeignKey(Portfolio, on_delete=models.CASCADE, related_name="shares")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="shared_portfolios")
+    can_edit = models.BooleanField(default=False)
+    shared_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name="+")
+    shared_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["portfolio", "user"], name="one_portfolio_share_per_person")]
+
+
 class Product(models.Model):
+    portfolio = models.ForeignKey(Portfolio, on_delete=models.PROTECT, null=True, blank=True,
+                                  related_name="products", help_text="Blank means everyone can see it.")
     code = models.CharField(max_length=10, unique=True, help_text="Such as P1")
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
