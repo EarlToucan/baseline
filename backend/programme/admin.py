@@ -8,9 +8,23 @@ admin.site.register(models.User, UserAdmin)
 admin.site.register([models.AppSettings, models.Workstream, models.ProfileShare, models.ActivityLink])
 
 
+class PortfolioShareInline(admin.TabularInline):
+    model = models.PortfolioShare
+    fk_name = "portfolio"
+    fields = ["user", "can_edit"]
+    extra = 0
+
+
+@admin.register(models.Portfolio)
+class PortfolioAdmin(admin.ModelAdmin):
+    list_display = ["name", "owner", "sort_order"]
+    inlines = [PortfolioShareInline]
+
+
 @admin.register(models.Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ["code", "name", "sort_order", "archived"]
+    list_display = ["code", "name", "portfolio", "sort_order", "archived"]
+    list_filter = ["portfolio", "archived"]
 
 
 @admin.register(models.Activity)
