@@ -11,6 +11,7 @@
 // - Hover a bar: everything it depends on stays lit, the rest fades, and the chain
 //   that sets its date (its critical path) is outlined in lime.
 // - "Details" folds the middle columns away, leaving ID, Activity and Flag.
+// - readOnly (a portfolio shared with you to view): cells show but can't be changed.
 
 import { useState, type ClipboardEvent, type ReactNode } from 'react'
 import Box from '@mui/material/Box'
@@ -29,6 +30,7 @@ import { groups } from './groups'
 type Props = {
   rows: Activity[]; workstreams: Workstream[]; range: Range | null; today: string; fy: number
   details: boolean; fresh: number | null // the row just added: its name gets the cursor
+  readOnly?: boolean
   onChange: (a: Activity, change: Change) => void
   onLinks: (a: Activity, text: string) => void
   onPaste: (a: Activity, field: string, text: string) => void
@@ -37,9 +39,13 @@ type Props = {
 }
 
 // One editable cell. It looks like plain text until you hover (a hairline) or click (an outline).
-function Cell({ f, a, ws, autoFocus, onCommit, onPaste }: { f: Field; a: Activity; ws: Workstream[]; autoFocus?: boolean; onCommit: (text: string) => void; onPaste: (text: string) => void }) {
+function Cell({ f, a, ws, autoFocus, readOnly, onCommit, onPaste }: { f: Field; a: Activity; ws: Workstream[]; autoFocus?: boolean; readOnly?: boolean; onCommit: (text: string) => void; onPaste: (text: string) => void }) {
   const [text, setText] = useState<string | null>(null)
   const raw = f.text(a)
+  if (readOnly) {
+    const shown = f.kind === 'check' ? (a.on_roadmap ? 'Y' : '') : f.kind === 'select' ? (f.options!(ws).find(([v]) => v === raw)?.[1] ?? raw) : (f.show?.(a) ?? raw)
+    return <Box component="span" title={shown} sx={{ width: '100%', px: '10px', fontSize: 13, alignSelf: 'center', textAlign: f.kind === 'check' ? 'center' : (f.align ?? 'left'), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shown}</Box>
+  }
   const sx = {
     width: '100%', height: '100%', px: '10px', border: 0, bgcolor: 'transparent', color: 'inherit', font: 'inherit', fontSize: 13, outline: 'none',
     textAlign: f.align ?? 'left', textOverflow: 'ellipsis', cursor: 'text',
@@ -128,7 +134,7 @@ export function ActivityGrid(p: Props) {
         <Box key="code" component="span" sx={{ fontFamily: fonts.mono, fontSize: 12, color: 'text.secondary' }}>{a.code}</Box>,
         ...fields.map((f) => (
           <Box key={f.key} className="fill" sx={{ width: '100%', height: '100%', display: 'flex' }}>
-            <Cell key={a.id + f.key + a.version} f={f} a={a} ws={p.workstreams} autoFocus={f.key === 'name' && p.fresh === a.id}
+            <Cell key={a.id + f.key + a.version} f={f} a={a} ws={p.workstreams} autoFocus={f.key === 'name' && p.fresh === a.id} readOnly={p.readOnly}
               onCommit={(t) => commit(a, f, t)} onPaste={(t) => p.onPaste(a, f.key, t)} />
           </Box>
         )),
@@ -139,7 +145,7 @@ export function ActivityGrid(p: Props) {
         key: a.id, cells,
         dim: !!lit && hover !== a.id && !lit.all.has(a.id),
         className: onPath ? 'critical' : undefined,
-        seam: <Seam width={L} after={a} onClick={() => p.onInsert(a)} />,
+        seam: p.readOnly ? undefined : <Seam width={L} after={a} onClick={() => p.onInsert(a)} />,
         timeline: p.range && (
           <Box sx={{ position: 'absolute', inset: 0, ...(onPath && { '& > div:first-of-type': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }) }}>
             <Bar range={p.range} start={a.start} end={a.end} baseline={a.baseline_end} status={a.status} percent={a.percent_complete} milestone={a.type === 'Milestone'}
