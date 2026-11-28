@@ -24,6 +24,10 @@ const CSV_COLUMNS = [
   'duration_weeks', 'status_colour',
 ]
 
+// The formats the page can download. MS Project and P6 arrive with the XML export.
+export const FORMATS = { csv: 'CSV for Figma' } as const
+export type Format = keyof typeof FORMATS
+
 type Key = 'include' | 'product' | 'workstream' | 'status' | 'type' | 'flag'
 type Filters = Record<Key, string>
 const DEFAULTS: Filters = { include: 'Roadmap items only', product: 'All', workstream: 'All', status: 'All', type: 'All', flag: 'All' }
@@ -35,7 +39,9 @@ const FIXED: Partial<Record<Key, string[]>> = {
   flag: ['All', 'Complete', 'Overdue', 'Late start', 'Behind baseline', 'On track'],
 }
 
-export function useExport({ on, tick, profile }: { on: boolean; tick: number; profile: Profile | null }): { bar: ReactNode; body: ReactNode } {
+type Args = { on: boolean; tick: number; profile: Profile | null; format: Format; setFormat: (f: Format) => void }
+
+export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: ReactNode } {
   const [products, setProducts] = useState<string[]>([])
   const [workstreams, setWorkstreams] = useState<string[]>([])
   const [rows, setRows] = useState<Record<string, string | number>[] | null>(null)

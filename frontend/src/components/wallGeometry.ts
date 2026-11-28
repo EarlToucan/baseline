@@ -5,13 +5,16 @@
 
 export type Band = { colour: string; path: string; width: number }
 
+// The bands take their colours from the theme: Portfolio, Products, the action colour
+// (the middle band, the baseline itself), Completed and Milestone.
 const WALL = [
-  { colour: '#BEDAE5', turn: 1, steps: true, run: 0.07 }, // Sky (Not started)
-  { colour: '#3F32F1', turn: 1, steps: false, run: 0 }, // Blue (In progress)
-  { colour: '#B9FF00', turn: 0, steps: false, run: 0 }, // Lime: the baseline, runs to the edge
-  { colour: '#05E560', turn: -1, steps: true, run: 0.17 }, // Green (Completed)
-  { colour: '#BE02F8', turn: -1, steps: false, run: 0 }, // Purple (Milestone)
+  { colour: '#BEDAE5', turn: 1, steps: true, run: 0.07 }, // Portfolio (Sky)
+  { colour: '#3F32F1', turn: 1, steps: false, run: 0 }, // Products (Blue)
+  { colour: '#B9FF00', turn: 0, steps: false, run: 0 }, // Action (Lime): the baseline, runs to the edge
+  { colour: '#05E560', turn: -1, steps: true, run: 0.17 }, // Completed (Green)
+  { colour: '#BE02F8', turn: -1, steps: false, run: 0 }, // Milestone (Purple)
 ]
+export const WALL_COLOURS = WALL.map((b) => b.colour)
 const PEEL = [0, 4, 1, 3] // the order the bands leave
 const PEEL_AT = {
   wide: [0.12, 0.25, 0.43, 0.57], desktop: [0.12, 0.25, 0.43, 0.57],
@@ -41,15 +44,16 @@ function corner(yc: number, x: number, rc: number, s: number): string {
   return `M0 ${yc}H${x}A${rc} ${rc} 0 0 ${s > 0 ? 0 : 1} ${x + rc} ${yc - s * rc}V${s > 0 ? -9999 : 9999}`
 }
 
-/** The five bands as SVG path data, for a wall W wide and H tall (CSS pixels). */
-export function wallBands(W: number, H: number): Band[] {
+/** The five bands as SVG path data, for a wall W wide and H tall (CSS pixels). The lime
+ *  middle band always sits exactly halfway down, whatever the size. */
+export function wallBands(W: number, H: number, colours: string[] = WALL_COLOURS): Band[] {
   const h = bandHeight(W, H), rc = h * 0.9, climb = h * 0.7, y0 = (H - 5 * h) / 2
   const at = PEEL_AT[sizeName(W)], turnX: Record<number, number> = {}
   PEEL.forEach((b, n) => { turnX[b] = W * at[n] })
   return WALL.map((b, i) => {
     const yc = y0 + i * h + h / 2
     const path = !b.turn ? `M0 ${yc}H${W}` : b.steps ? staircase(yc, turnX[i], rc, climb, W * b.run, b.turn) : corner(yc, turnX[i], rc, b.turn)
-    return { colour: b.colour, path, width: h }
+    return { colour: colours[i] ?? b.colour, path, width: h }
   })
 }
 

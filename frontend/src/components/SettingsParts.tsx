@@ -1,20 +1,27 @@
-// Small pieces of the Settings panel: a ruled section with a title, and a colour dot.
+// Small pieces of Settings: a colour sample, a theme's colour strip and a section heading.
 
-import type { ReactNode } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
+import type { ColourKey, Colours } from '../colours'
 
-export function Section({ title, children, note }: { title: string; note?: string; children: ReactNode }) {
+export const Dot = ({ c, size = 18 }: { c: string; size?: number }) => (
+  <Box component="span" sx={{ width: size, height: size, bgcolor: c, border: 1, borderColor: 'surface.strong', flex: 'none' }} />
+)
+
+// A strip of a theme's main colours.
+export function Swatch({ c, empty }: { c?: Colours; empty?: boolean }) {
+  const keys: ColourKey[] = ['bg', 'text', 'action', 'product', 'done']
   return (
-    <Box sx={{ p: 2, borderBottom: 1, borderRight: 1, borderColor: 'divider', minWidth: 0 }}>
-      <Typography variant="h4" component="h3" sx={{ fontSize: 20, fontWeight: 400, mb: note ? 0.5 : 1.5 }}>{title}</Typography>
-      {note && <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1.5 }}>{note}</Typography>}
-      {children}
+    <Box sx={{ display: 'flex', width: '100%', height: 18, border: empty ? '1px dashed' : 0, borderColor: 'text.secondary' }}>
+      {c && keys.map((k) => <Box key={k} sx={{ flex: 1, bgcolor: c[k] }} />)}
     </Box>
   )
 }
 
-export const Dot = ({ c, size = 18 }: { c: string; size?: number }) => (
-  <Box component="span" sx={{ width: size, height: size, borderRadius: '50%', bgcolor: c, border: 1, borderColor: 'surface.strong', flex: 'none' }} />
-)
+export function Head({ title, note }: { title: string; note: string }) {
+  return <>
+    <Typography variant="h4" component="h3" sx={{ mb: 0.25 }}>{title}</Typography>
+    <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1.25 }}>{note}</Typography>
+  </>
+}
 
