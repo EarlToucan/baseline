@@ -6,7 +6,7 @@
 // background and text colours, and text on a coloured bar is picked for contrast.
 
 import { createTheme, type Theme } from '@mui/material/styles'
-import { mix, onColour, type Colours } from './colours'
+import { isLight, mix, onColour, type Colours } from './colours'
 
 export const fonts = {
   // Stand-in for the brand font (Bienvenue), which is added after the POC.
@@ -14,16 +14,15 @@ export const fonts = {
   mono: '"IBM Plex Mono", ui-monospace, Menlo, monospace',
 }
 
-// Fixed brand pieces: the landing wall is always drawn on navy in the brand colours.
+// Fixed brand pieces.
 export const brand = {
-  wallNavy: '#192D38',
-  wallText: '#BEDAE5', // Sky: text sitting on the wall
   brilliance: ['#B9FF00', '#94CE0D', '#7BAE16', '#537924', '#39572D'],
 }
 
 // Sizes the layout depends on.
 export const sizes = {
-  bar: 44, // top bar height
+  bar: 52, // top bar height
+  line: 34, // where the logo line runs, from the top of the bar
   strip: 11, // a thin carousel tab: a quarter of the bar
 }
 
@@ -32,11 +31,13 @@ type Swatch = { main: string; contrastText: string }
 declare module '@mui/material/styles' {
   interface Palette {
     page: { portfolio: Swatch; product: Swatch; export: Swatch }
+    wall: Swatch
     status: { notStarted: string; inProgress: string; completed: string; pastBaseline: string; milestone: string }
     surface: { base: string; raise: string; soft: string; strong: string; muted: string; line: string; field: string }
   }
   interface PaletteOptions {
     page?: Palette['page']
+    wall?: Swatch
     status?: Palette['status']
     surface?: Palette['surface']
   }
@@ -61,7 +62,7 @@ export function makeTheme(c: Colours): Theme {
   }
   return createTheme({
     palette: {
-      mode: 'dark',
+      mode: isLight(c.bg) ? 'light' : 'dark',
       background: { default: c.bg, paper: surface.base },
       text: { primary: c.text, secondary: surface.muted },
       divider: surface.line,
@@ -70,6 +71,7 @@ export function makeTheme(c: Colours): Theme {
       error: sw(c.late),
       success: sw(c.done),
       page: { portfolio: sw(c.portfolio), product: sw(c.product), export: sw(c.export) },
+      wall: { main: c.wall, contrastText: c.text },
       status: { notStarted: c.ns, inProgress: c.ip, completed: c.done, pastBaseline: c.late, milestone: c.ms },
       surface,
     },
@@ -87,26 +89,17 @@ export function makeTheme(c: Colours): Theme {
       MuiCssBaseline: {
         styleOverrides: { body: { fontSize: 14, lineHeight: 1.45 } },
       },
-      // Pill buttons with hairline borders; the filled one uses the action colour.
+      // Square buttons with hairline borders (round 1 of James's review); the filled one uses the action colour.
       MuiButton: {
         defaultProps: { disableElevation: true, size: 'small', color: 'secondary', variant: 'outlined' },
         styleOverrides: {
-          root: { borderRadius: 999, paddingInline: 14, minWidth: 0, whiteSpace: 'nowrap' },
+          root: { borderRadius: 0, paddingInline: 12, minWidth: 0, whiteSpace: 'nowrap' },
           outlined: { borderColor: surface.strong },
         },
       },
       MuiChip: {
         defaultProps: { variant: 'outlined', size: 'small' },
-        styleOverrides: { root: { borderRadius: 999, borderColor: surface.strong } },
-      },
-      MuiIconButton: {
-        styleOverrides: {
-          root: {
-            width: 19, height: 19, padding: 0, border: `1px solid ${surface.strong}`, color: c.text,
-            '& svg': { width: 11, height: 11 },
-            '&:hover': { backgroundColor: surface.raise },
-          },
-        },
+        styleOverrides: { root: { borderRadius: 0, borderColor: surface.strong } },
       },
       // Rules, not shadows.
       MuiPaper: {
