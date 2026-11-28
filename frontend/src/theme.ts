@@ -123,6 +123,19 @@ export function makeTheme(c: Colours): Theme {
           root: { backgroundColor: surface.field, '& fieldset': { borderColor: surface.strong } },
         },
       },
+      // Tables: hairline rules, quiet headers, a soft highlight on hover.
+      MuiTableCell: {
+        styleOverrides: {
+          root: { borderBottom: `1px solid ${surface.line}`, paddingBlock: 9, paddingInline: 14, fontSize: 14, whiteSpace: 'nowrap' },
+          head: { color: surface.muted, fontWeight: 400, backgroundColor: c.bg },
+        },
+      },
+      MuiTableRow: {
+        styleOverrides: { root: { '&.MuiTableRow-hover:hover': { backgroundColor: surface.base } } },
+      },
+      MuiMenu: {
+        styleOverrides: { paper: { backgroundColor: surface.base, minWidth: 200 } },
+      },
       MuiCheckbox: { defaultProps: { color: 'primary', size: 'small' } },
     },
   })
