@@ -1,10 +1,7 @@
 // One product's activities, grouped by workstream: a table with a Gantt column on
-// tablet and desktop, cards on phones. Milestones are diamonds. Initials next to an
-// activity show who else is editing it right now.
+// tablet and desktop, cards on phones. Milestones are diamonds.
 
 import { Fragment } from 'react'
-import Avatar from '@mui/material/Avatar'
-import AvatarGroup from '@mui/material/AvatarGroup'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
@@ -20,20 +17,9 @@ import { dayMonth, span, week, type Range } from './gantt'
 import { MonthHeader, MonthLines } from './Rollup'
 import { groups } from './groups'
 
-export type Editor = { id: number; name: string; initials: string }
-
 type Props = {
   rows: Activity[]; range: Range | null; today: string; selected: number | 'new' | null
-  editors: Record<number, Editor[]>; onPick: (id: number) => void
-}
-
-export function Initials({ people, size = 20 }: { people: Editor[]; size?: number }) {
-  if (!people.length) return null
-  return (
-    <AvatarGroup max={4} sx={{ '& .MuiAvatar-root': { width: size, height: size, fontSize: size * 0.45, fontWeight: 600, borderWidth: 1 } }}>
-      {people.map((p) => <Avatar key={p.id} title={`${p.name} is editing`} sx={{ bgcolor: 'primary.main', color: 'primary.contrastText' }}>{p.initials}</Avatar>)}
-    </AvatarGroup>
-  )
+  onPick: (id: number) => void
 }
 
 function Marks({ a, range, thick }: { a: Activity; range: Range; thick: number }) {
@@ -61,7 +47,7 @@ function TodayBand({ range, today, thin }: { range: Range; today: string; thin?:
   return <Box aria-hidden sx={{ position: 'absolute', top: 0, bottom: 0, left: `${w.left * 100}%`, width: thin ? 3 : `max(3px, ${w.width * 100}%)`, bgcolor: 'primary.main', opacity: thin ? 1 : 0.85 }} />
 }
 
-export function ActivityTable({ rows, range, today, selected, editors, onPick }: Props) {
+export function ActivityTable({ rows, range, today, selected, onPick }: Props) {
   const less = { display: { sm: 'none', xl: 'table-cell' } } // hidden on tablet and laptop
   const wide = { display: { sm: 'none', md: 'table-cell' } } // hidden on tablet
   const gantt = { p: 0, width: { sm: '45%', xl: '50%' }, minWidth: 200, position: 'relative', borderLeft: 1, borderLeftColor: 'divider' }
@@ -96,7 +82,6 @@ export function ActivityTable({ rows, range, today, selected, editors, onPick }:
                 <TableCell>
                   <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
                     <Box component="span" sx={{ maxWidth: { sm: 180, lg: 240 }, overflow: 'hidden', textOverflow: 'ellipsis' }} title={a.name}>{a.name}</Box>
-                    <Initials people={editors[a.id] ?? []} />
                   </Stack>
                 </TableCell>
                 <TableCell sx={less}>{a.owner}</TableCell>
@@ -117,7 +102,7 @@ export function ActivityTable({ rows, range, today, selected, editors, onPick }:
   )
 }
 
-export function ActivityCards({ rows, range, today, editors, onPick }: Props) {
+export function ActivityCards({ rows, range, today, onPick }: Props) {
   return (
     <>
       {groups(rows).map(([ws, items]) => (
@@ -132,7 +117,6 @@ export function ActivityCards({ rows, range, today, editors, onPick }: Props) {
                 <Stack direction="row" sx={{ alignItems: 'center', gap: 1, minWidth: 0 }}>
                   <Typography variant="mono" color="text.secondary">{a.code}</Typography>
                   <Typography sx={{ fontWeight: 500 }}>{a.name}</Typography>
-                  <Initials people={editors[a.id] ?? []} />
                 </Stack>
                 <FlagChip flag={a.flag} />
               </Stack>

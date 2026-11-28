@@ -26,7 +26,7 @@ Frontend, from `frontend/` (needs the backend running):
 - Install: `npm install`
 - Run: `npm run dev`, then open http://localhost:5173 (passes `/api` and `/ws` to Django on port 8000)
 - Tests, lint and build: `npm test`, `npm run lint`, `npm run build`
-- Screenshot check: Playwright at 1920, 1280, 820 and 390 wide before every pull request
+- Screenshot check: Playwright at 1920 and 1280 wide before every pull request (desktop only, see rules)
 
 ## Non-negotiables
 
@@ -41,6 +41,7 @@ Frontend, from `frontend/` (needs the backend running):
 - Brilliance arcs: hard-edged concentric steps #B9FF00 #94CE0D #7BAE16 #537924 #39572D on navy. Decoration only, never on data.
 - Layout: hairline-ruled Swiss grid (inspired by grids.obys.agency). Rules, not cards and shadows.
 - Font: Inter Tight as a stand-in. 
+- On the home page the top bar takes the wall's navy and has no rule under it, so bar and wall read as one surface. (28 Nov)
 - Logo (chosen 27 Nov, version L11): BASELINE in caps, letters opened up (+8% tracking), cut horizontally through the middle. BASE stays whole; the top half of LINE sits 15% of a letter ahead. A line runs from the B to 150% of the word width. Page: https://claude.ai/artifact/Uwqy5KNUCv2RsZC2jsQk5G
 - The logo line colour follows the current page: Home = the text colour, each page = its page colour, Settings = the action colour (lime). Red is never a page colour; it's kept for warnings.
 - Top bar (agreed 27 Nov): logo top left (click goes home), its line runs to the right edge. On the line, left to right: feedback, settings gear, profile. No page links and no date in the bar. Version label (`v` + package.json version) under the line on the right.
@@ -68,7 +69,7 @@ Frontend, from `frontend/` (needs the backend running):
 ## Rules from feedback
 
 - Agree a low-fi wireframe before building any page: https://claude.ai/artifact/X8E6yUfbfmoHR4qzWWAA9U
-- Every page works at desktop (1280), tablet (820) and phone (390). Tables lose low-priority columns on tablet and become cards on phone.
+- Desktop only for now (28 Nov): design and check at 1280 and 1920. Phone and tablet are paused as scope creep; leave the existing layouts in place but don't extend or test them. (Replaces the earlier desktop/tablet/phone rule.)
 - Landing page keeps the Obys Grids feel (hairline rules, numbered index), but the giant wordmark and column grid have been replaced by the brilliance wall.
 - Explain things plainly. James is learning how his developers work, so say what you're doing and why.
 - Use the Ponytail skill at "lite" level for backend code only, not for design work.
@@ -84,3 +85,5 @@ Frontend, from `frontend/` (needs the backend running):
 - The landing wall scales with the monitor: band height follows screen width, capped by the height available; always fills the screen without stretching. Check large monitors (1920+) as well as laptop, tablet and phone. (27 Nov)
 - The dark colour version is the standard look. No light/dark button; people change any colour (background, text, action, page and status colours) in Settings > Colours, from the palette's standard colours or a custom one. Text on a coloured surface is chosen automatically (navy or white) for contrast. (27 Nov)
 - Thin carousel tabs grow to a full bar on hover and slide to their page on click; neighbouring tabs stay thin and move out of the way. (27 Nov)
+- Keep it simple: the app creates programmes and keeps track of them. No "who's looking at what" (no presence initials or editing markers). Saves by others still refresh open pages automatically. (28 Nov)
+- Sharing is by portfolio (28 Nov, plan pending James's OK): a portfolio holds products; sharing a portfolio gives that person all its products. Profiles are personal colours and filters.
