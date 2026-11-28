@@ -118,3 +118,19 @@ def test_csv_download(james, product):
     r = client_for(james).get("/api/export.csv")
     assert r["Content-Type"].startswith("text/csv")
     assert r.content.decode().splitlines()[1].startswith("P1-01,Desk Booking App,,Planning")
+
+
+def test_sign_in_and_out():
+    User.objects.create_user("james", password="a-test-password-123")
+    c = APIClient(enforce_csrf_checks=True)
+    c.get("/api/csrf/")
+    token = c.cookies["csrftoken"].value
+    bad = c.post("/api/login/", {"username": "james", "password": "wrong"}, format="json", HTTP_X_CSRFTOKEN=token)
+    assert bad.status_code == 400
+    ok = c.post("/api/login/", {"username": "james", "password": "a-test-password-123"}, format="json",
+                HTTP_X_CSRFTOKEN=token)
+    assert ok.status_code == 200 and ok.data["user"]["username"] == "james"
+    token = c.cookies["csrftoken"].value
+    assert c.get("/api/me/").status_code == 200
+    assert c.post("/api/logout/", HTTP_X_CSRFTOKEN=token).status_code == 204
+    assert c.get("/api/me/").data == {"user": None}
