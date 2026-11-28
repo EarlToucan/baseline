@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 
 router = DefaultRouter()
+router.register("portfolios", views.PortfolioViewSet, basename="portfolio")
 router.register("products", views.ProductViewSet, basename="product")
 router.register("workstreams", views.WorkstreamViewSet, basename="workstream")
 router.register("activities", views.ActivityViewSet, basename="activity")

@@ -1,7 +1,8 @@
 from rest_framework import serializers
 
-from .models import (Activity, ActivityHistory, ActivityLink, AppSettings, Feedback, Product, Profile,
-                     ProfileShare, User, Workstream)
+from . import access
+from .models import (Activity, ActivityHistory, ActivityLink, AppSettings, Feedback, Portfolio, PortfolioShare,
+                     Product, Profile, ProfileShare, User, Workstream)
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -23,7 +24,7 @@ class AppSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = AppSettings
         fields = ["default_gantt_from", "default_gantt_to", "data_date", "fy_start_month",
-                  "timeline_start", "today", "colours"]
+                  "timeline_start", "today", "colours", "item_word"]
 
     def get_today(self, obj):
         return obj.today()
@@ -32,10 +33,38 @@ class AppSettingsSerializer(serializers.ModelSerializer):
         return s.all_colours()
 
 
+class PortfolioShareSerializer(serializers.ModelSerializer):
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
+
+    class Meta:
+        model = PortfolioShare
+        fields = ["id", "user", "can_edit", "shared_at"]
+
+
+class PortfolioSerializer(serializers.ModelSerializer):
+    owner = UserSerializer(read_only=True)
+    shares = PortfolioShareSerializer(many=True, read_only=True)
+    my_access = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Portfolio
+        fields = ["id", "name", "description", "owner", "sort_order", "shares", "my_access"]
+
+    def get_my_access(self, p):
+        return access.access(self.context["request"].user, p)
+
+
 class ProductSerializer(serializers.ModelSerializer):
+    portfolio_name = serializers.CharField(source="portfolio.name", read_only=True, default="")
+    my_access = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
-        fields = ["id", "code", "name", "description", "gantt_from", "gantt_to", "sort_order", "archived"]
+        fields = ["id", "portfolio", "portfolio_name", "code", "name", "description", "gantt_from", "gantt_to",
+                  "sort_order", "archived", "my_access"]
+
+    def get_my_access(self, p):
+        return access.access(self.context["request"].user, p.portfolio)
 
 
 class WorkstreamSerializer(serializers.ModelSerializer):
