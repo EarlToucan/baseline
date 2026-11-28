@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import (Activity, ActivityHistory, AppSettings, Feedback, Product, Profile,
+from .models import (Activity, ActivityHistory, ActivityLink, AppSettings, Feedback, Product, Profile,
                      ProfileShare, User, Workstream)
 
 
@@ -44,8 +44,19 @@ class WorkstreamSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "sort_order"]
 
 
+class LinkSerializer(serializers.ModelSerializer):
+    predecessor_code = serializers.CharField(source="predecessor.code", read_only=True)
+    successor_code = serializers.CharField(source="successor.code", read_only=True)
+
+    class Meta:
+        model = ActivityLink
+        fields = ["id", "predecessor", "predecessor_code", "successor", "successor_code", "type", "lag_days"]
+        validators = []  # duplicates and loops are checked in save_link, with plain-English messages
+
+
 class ActivitySerializer(serializers.ModelSerializer):
     variance_days = serializers.SerializerMethodField()
+    predecessors = serializers.SerializerMethodField()
     flag = serializers.SerializerMethodField()
     workstream_name = serializers.CharField(source="workstream.name", read_only=True, default="")
 
@@ -53,10 +64,15 @@ class ActivitySerializer(serializers.ModelSerializer):
         model = Activity
         fields = ["id", "product", "workstream", "workstream_name", "code", "name", "owner", "type",
                   "status", "start", "end", "baseline_end", "percent_complete", "on_roadmap", "comments", "sort_order",
-                  "version", "variance_days", "flag"]
+                  "version", "variance_days", "flag", "predecessors"]
         read_only_fields = ["version"]
         extra_kwargs = {"code": {"required": False}}
         validators = []  # the code clash check happens in save_activity
+
+    def get_predecessors(self, a):
+        """What this activity waits on, such as [{"id": 3, "code": "P1-02", "type": "FS", "lag_days": 0}]."""
+        return [{"link": l.pk, "id": l.predecessor_id, "code": l.predecessor.code, "type": l.type, "lag_days": l.lag_days}
+                for l in a.predecessor_links.all()]
 
     def get_variance_days(self, a):
         return a.variance_days()
