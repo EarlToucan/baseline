@@ -1,4 +1,5 @@
-// The brilliance wall on the home page, under hammered glass that moves like water.
+// The brilliance wall on the home page, under wavy glass that moves like water. The glass
+// only bends the colours behind it: no white sheen or fog (James, 28 Nov).
 //
 // The bands are drawn once into a picture; a small WebGL shader on the graphics card then
 // bends that picture through the glass. Following the agreed rules, it only animates while
@@ -9,6 +10,7 @@
 import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
+import { sizes } from '../theme'
 import { GLASS_RAMP, wallBands } from './wallGeometry'
 
 const FLOW = 160 // how far, in pixels, the dents can drift after the mouse
@@ -30,8 +32,13 @@ float noise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y) * 2.0 - 1.0;
 }
-// Turbulence, as in the SVG version the design was agreed with: two octaves of |noise|.
-float turb(vec2 p) { return (abs(noise(p)) + 0.5 * abs(noise(p * 2.0 + 17.0))) / 1.5; }
+// Waves: long, smooth swells (sines, bent a little by soft noise), not hammered dents.
+// Each part runs from -1 to 1, so on average the bands stay where they are.
+vec2 waves(vec2 q) {
+  float a = sin(q.x * 0.55 + 1.6 * sin(q.y * 0.45) + 0.9 * noise(q * 0.25));
+  float b = sin(q.y * 0.65 + 1.4 * sin(q.x * 0.35 + 2.0) + 0.9 * noise(q * 0.25 + 9.1));
+  return vec2(a, b);
+}
 
 float strength(float x) {
   for (int i = 1; i < ${GLASS_RAMP.length}; i++) {
@@ -45,11 +52,9 @@ void main() {
   vec2 px = vec2(gl_FragCoord.x, size.y * dpr - gl_FragCoord.y) / dpr; // CSS pixels, top left origin
   float s = strength(px.x / size.x);
   vec2 q = (px - offset) * freq;
-  vec2 dent = vec2(turb(q), turb(q + vec2(41.3, 7.9)));
-  vec2 bent = px + scale * s * (dent - 0.3);
-  vec3 col = texture2D(bands, clamp(bent / size, 0.0, 1.0)).rgb;
-  float sheen = clamp(0.28 * (dent.x + dent.y) - 0.12, 0.0, 1.0) * s;
-  gl_FragColor = vec4(mix(col, vec3(1.0), sheen), 1.0);
+  vec2 bent = px + scale * s * 0.35 * waves(q);
+  // Only the colours behind are bent: no sheen, no white, no fog.
+  gl_FragColor = vec4(texture2D(bands, clamp(bent / size, 0.0, 1.0)).rgb, 1.0);
 }`
 
 function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, bg: string, colours: string[]) {
@@ -174,7 +179,8 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
   }, [glass, bg, key])
 
   return (
-    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', bgcolor: 'wall.main' }}>
+    // The wall starts under the top bar, at its line: the bar is see-through below the line on home.
+    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, mt: `${sizes.line - sizes.bar}px`, overflow: 'hidden', bgcolor: 'wall.main' }}>
       <Box component="canvas" ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
     </Box>
   )
