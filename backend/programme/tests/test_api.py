@@ -148,3 +148,9 @@ def test_portfolio_can_include_items_off_the_roadmap(james):
     [row] = c.get("/api/programme/?include=All items").data
     assert row["activities"] == 2
     assert "today" in c.get("/api/settings/").data
+
+
+def test_people_list_for_sharing_has_names_not_emails(james, sam):
+    people = client_for(sam).get("/api/users/").data
+    assert {p["username"] for p in people} == {"james", "sam"}
+    assert "email" not in people[0]
