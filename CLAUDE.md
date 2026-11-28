@@ -19,6 +19,7 @@ Backend, from `backend/`:
 - Install: `pip install -r requirements.txt`
 - Set up the database: `python manage.py migrate`
 - Load the spreadsheet (empty database only): `python manage.py import_spreadsheet "path/to/Programme Template.xlsx"`
+- Load the made-up demo data (3 digital/nuclear portfolios, 12 products): `python manage.py load_demo` (add `--replace` to swap out what's there; users and profiles stay)
 - Run backend: `daphne config.asgi:application` (serves the API and the live-update WebSocket on port 8000)
 - Run tests: `pytest` (add `DATABASE_URL=postgres://...` to run them on PostgreSQL, as CI does)
 
@@ -59,7 +60,7 @@ Frontend, from `frontend/` (needs the backend running):
 ## How we work
 
 - Design history: before starting a new concept, freeze the current one into /mnt/project-files/design-evolution/concept-N/ (wireframes.html plus PNGs of every page at 1280/820/390, 2x) and add a row to its README. James copies these into a "Design evolution" page in Figma.
-- Versions: the wireframes were labelled "Concept 1" to "Concept 27". The real app uses semantic versions from `frontend/package.json` (v0.2.0 now; v1.0.0 at the first real release).
+- Versions: the wireframes were labelled "Concept 1" to "Concept 27". The real app uses semantic versions from `frontend/package.json` (v0.3.0 now; v1.0.0 at the first real release).
 
 1. Plan first: describe the change and get James's OK before writing code.
 2. Check your own work before showing it: run the tests, take screenshots, and fix what you see (aim for 2 to 3 passes).
@@ -86,12 +87,13 @@ Frontend, from `frontend/` (needs the backend running):
 - The dark colour version is the standard look. No light/dark button; people change any colour (background, text, action, page and status colours) in Settings > Colours, from the palette's standard colours or a custom one. Text on a coloured surface is chosen automatically (navy or white) for contrast. (27 Nov)
 - Thin carousel tabs grow to a full bar on hover and slide to their page on click; neighbouring tabs stay thin and move out of the way. (27 Nov)
 - Keep it simple: the app creates programmes and keeps track of them. No "who's looking at what" (no presence initials or editing markers). Saves by others still refresh open pages automatically. (28 Nov)
-- Sharing is by portfolio (28 Nov, plan pending James's OK): a portfolio holds products; sharing a portfolio gives that person all its products. Profiles are personal colours and filters.
+- Sharing is by portfolio (agreed 28 Nov, built in v0.3.0): each product belongs to one portfolio; sharing a portfolio with someone (view, or view and edit) gives them all its products; admins see everything. Portfolios are shared from Settings > Portfolios. Profiles are personal colours and filters.
+- Settings > Timeline and naming has "Call them: Products / Projects" for the whole app (28 Nov). Every screen reads the word from `frontend/src/words.ts`; the CSV and XML exports keep the spreadsheet's column names.
 - Buttons are square everywhere (no pills). (28 Nov)
 - The home wall and everything else take their colours from the theme; the lime (action) band always runs through the middle of the wall. Home rows: number in the margin, page name lined up with the logo, recent items in fixed columns that line up row to row, a selector on the right. Recents are per person. (28 Nov)
 - Feedback can include a screenshot of the page (taken as the popup opens, shown as a thumbnail, untick to leave out). (28 Nov)
 - Gantts (Portfolio and Products) scroll sideways inside the page: the table stays put on the left while it leaves room for the chart, every month is 64px, the header is Year / Quarter (following the financial year) / Month with every other quarter a lighter tone, and the chart opens with today in view. Rows scroll down only when they don't fit. (28 Nov)
-- Flags fill their whole table cell (option A). % complete: done part solid, the rest a lighter shade of the same colour. Baseline: a thin bracket at the baseline end; red with a line on to the real end when late, green with a line back to the real end when early. (28 Nov)
+- Flags fill their whole table cell (option A). % complete: done part solid, the rest a lighter shade of the same colour. Baseline: a solid upright line at the baseline end (no bracket ends, 28 Nov); red with a line on to the real end when late, green with a line back to the real end when early. Anything in the chart that scrolls under the table is hidden behind it. (28 Nov)
 - Products are edited in the table (no side panel): every field is a cell under Details, pasting a column or block from Excel fills down and across, "Depends on" takes links like "P1-02, P1-03 SS +2", and hovering the line between rows offers a plus to add a row there (codes below move down; history and links follow the activity). Hovering a bar lights what it depends on and outlines its critical path. (28 Nov)
 - Export offers three formats: the Figma CSV (unchanged), MS Project XML and Primavera P6 XML, all with the same filters. The XML files are one-off handovers to a planner, not kept in sync. (28 Nov)
 - Feedback rounds go through the review board (https://claude.ai/artifact/Hs8uwDPMSvEy68yrKcZFzX) or the wireframes page: James pins comments, each round republishes fresh screens. (28 Nov)
