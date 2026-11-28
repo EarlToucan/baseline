@@ -107,8 +107,8 @@ export function usePortfolio({ on, tick, onOpen }: { on: boolean; tick: number; 
     : !shown.length ? <Typography sx={{ p: 4, color: 'text.secondary' }}>Nothing matches these filters.</Typography>
     : (
       <>
-        <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-          <RollupTable rows={shown} range={range} today={today} onOpen={onOpen} />
+        <Box sx={{ display: { xs: 'none', sm: 'block' }, height: '100%' }}>
+          <RollupTable rows={shown} range={range} today={today} fy={settings?.fy_start_month ?? 4} onOpen={onOpen} />
         </Box>
         <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
           {shown.map((r) => <RollupCard key={r.code + r.workstream} r={r} range={range} today={today} onOpen={onOpen} />)}
