@@ -86,21 +86,24 @@ export default function GanttGrid({ cols, rows, range, fy, today, label }: { col
         {/* Body */}
         <Box sx={{ position: 'relative' }}>
           {range && (
-            <Box aria-hidden sx={{ position: 'absolute', left: L, top: 0, bottom: 0, width: TW, pointerEvents: 'none' }}>
+            // zIndex 0 keeps the grid lines and today line underneath every row, so they
+            // slide behind the table when the chart scrolls sideways.
+            <Box aria-hidden sx={{ position: 'absolute', left: L, top: 0, bottom: 0, width: TW, pointerEvents: 'none', zIndex: 0 }}>
               {qs.filter((q) => q.alt).map((q) => <Box key={q.label} sx={{ position: 'absolute', top: 0, bottom: 0, left: q.left, width: q.width, bgcolor: `color-mix(in srgb, ${text} 3%, transparent)` }} />)}
               {monthBands(range).slice(1).map((m) => <Box key={m.left} sx={{ position: 'absolute', top: 0, bottom: 0, left: m.left, borderLeft: 1, borderColor: faint }} />)}
               {nowX !== null && nowX >= 0 && nowX <= TW && <Box sx={{ position: 'absolute', top: 0, bottom: 0, left: nowX - 1, width: 3, bgcolor: 'primary.main', zIndex: 2 }} />}
             </Box>
           )}
           {rows.map((r) => r.group ? (
-            <Box key={r.key} role="row" sx={{ display: 'flex', height: ROW_H, borderBottom: 1, borderColor: faint, bgcolor: 'surface.base', position: 'relative', zIndex: 1 }}>
-              <Box sx={{ width: L, flex: 'none', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, bgcolor: 'surface.base', borderRight: 1, borderColor: rule, display: 'flex', alignItems: 'center', px: '10px', fontWeight: 500, fontSize: 13, whiteSpace: 'nowrap' }}>{r.group}</Box>
+            // The chart part of a heading row is a light tint, so today and the grid lines show through it.
+            <Box key={r.key} role="row" sx={{ display: 'flex', height: ROW_H, background: `color-mix(in srgb, ${text} 6%, transparent)`, boxShadow: `inset 0 -1px ${faint}`, position: 'relative', zIndex: 1 }}>
+              <Box sx={{ width: L, flex: 'none', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, bgcolor: 'surface.base', borderRight: 1, borderColor: rule, boxShadow: `inset 0 -1px ${faint}`, display: 'flex', alignItems: 'center', px: '10px', fontWeight: 500, fontSize: 13, whiteSpace: 'nowrap' }}>{r.group}</Box>
             </Box>
           ) : (
             <Box key={r.key} role="row" className={r.className} onClick={r.onClick}
-              sx={{ display: 'flex', height: ROW_H, borderBottom: 1, borderColor: faint, position: 'relative', cursor: r.onClick ? 'pointer' : 'default',
+              sx={{ display: 'flex', height: ROW_H, position: 'relative', cursor: r.onClick ? 'pointer' : 'default',
                 '&:hover > .left': { bgcolor: 'surface.base' }, '&:focus-within': { zIndex: 3 }, '&:hover': { zIndex: 3 } }}>
-              <Box className="left" sx={{ display: 'flex', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, bgcolor: bg, borderRight: 1, borderColor: rule, flex: 'none' }}>
+              <Box className="left" sx={{ display: 'flex', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, bgcolor: bg, borderRight: 1, borderColor: rule, boxShadow: `inset 0 -1px ${faint}`, flex: 'none' }}>
                 {cols.map((c, i) => (
                   <Box key={c.key} role="cell" sx={{ width: c.width, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: c.align === 'right' ? 'flex-end' : 'flex-start',
                     px: '10px', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', fontVariantNumeric: c.align === 'right' ? 'tabular-nums' : undefined,
@@ -108,7 +111,7 @@ export default function GanttGrid({ cols, rows, range, fy, today, label }: { col
                 ))}
                 {r.seam}
               </Box>
-              <Box sx={{ position: 'relative', width: TW, flex: 'none', zIndex: 1, opacity: r.dim ? 0.22 : 1, transition: 'opacity .15s' }}>{r.timeline}</Box>
+              <Box sx={{ position: 'relative', width: TW, flex: 'none', zIndex: 1, boxShadow: `inset 0 -1px ${faint}`, opacity: r.dim ? 0.22 : 1, transition: 'opacity .15s' }}>{r.timeline}</Box>
             </Box>
           ))}
         </Box>
