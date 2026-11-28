@@ -11,6 +11,7 @@ import FlagChip from './FlagChip'
 import { Bar, FlagCell } from './Bars'
 import GanttGrid, { type Col, type GridRow } from './GanttGrid'
 import { dayMonth, months, shortDate, span, week, type Range } from './gantt'
+import { useWords } from '../words'
 
 // One bar in the status colour; anything after the baseline end is red.
 function Bars({ r, range, thick }: { r: ProgrammeRow; range: Range; thick: number }) {
@@ -56,12 +57,18 @@ export function MonthHeader({ range }: { range: Range }) {
 }
 
 // Desktop: the table stays put on the left while the Gantt scrolls sideways.
+// With more than one portfolio showing, each gets a heading row.
 export function RollupTable({ rows, range, today, fy, onOpen }: { rows: ProgrammeRow[]; range: Range | null; today: string; fy: number; onOpen: (id: number) => void }) {
+  const W = useWords()
   const cols: Col[] = [
-    { key: 'p', label: 'Product', width: 190 }, { key: 'w', label: 'Workstream', width: 120 }, { key: 'd', label: 'Done', width: 64, align: 'right' },
+    { key: 'p', label: W.One, width: 190 }, { key: 'w', label: 'Workstream', width: 120 }, { key: 'd', label: 'Done', width: 64, align: 'right' },
     { key: 's', label: 'Start', width: 88 }, { key: 'e', label: 'End', width: 88 }, { key: 'f', label: 'Flag', width: 112 },
   ]
-  const grid: GridRow[] = rows.map((r) => ({
+  const several = new Set(rows.map((r) => r.portfolio)).size > 1
+  const grid: GridRow[] = rows.flatMap((r, i) => [
+    ...(several && r.portfolio !== rows[i - 1]?.portfolio
+      ? [{ key: `pf${r.portfolio_id}`, group: `${r.portfolio || 'No portfolio'} · ${W.count(new Set(rows.filter((x) => x.portfolio === r.portfolio).map((x) => x.code)).size)}` }]
+      : []), {
     key: r.code + r.workstream,
     onClick: () => onOpen(r.product_id),
     cells: [
@@ -69,7 +76,7 @@ export function RollupTable({ rows, range, today, fy, onOpen }: { rows: Programm
       r.workstream, `${r.done}/${r.activities}`, shortDate(r.start), shortDate(r.end), <FlagCell key="f" flag={r.flag} />,
     ],
     timeline: range && <Bar range={range} start={r.start} end={r.end} baseline={r.baseline_end} status={r.status} label={`${r.product} · ${r.workstream}`} />,
-  }))
+  }])
   return <GanttGrid label="Portfolio roll-up" cols={cols} rows={grid} range={range} fy={fy} today={today} />
 }
 
