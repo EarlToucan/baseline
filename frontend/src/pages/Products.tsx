@@ -8,6 +8,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
 import Dialog from '@mui/material/Dialog'
+import Divider from '@mui/material/Divider'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
@@ -49,6 +50,8 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   const [error, setError] = useState('')
   const [clash, setClash] = useState<Activity | null>(null)
   const productMenu = useMenu(), wsMenu = useMenu()
+  const [naming, setNaming] = useState(false) // renaming the product in the title
+  const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
     if (!on) return
@@ -119,18 +122,60 @@ export function useProducts({ on, tick, productId, setProductId }: Args): { head
   const names = [...new Set((rows ?? []).map((r) => r.workstream_name || 'No workstream'))]
   const shown = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
 
+  // Products are added, renamed and removed from the product menu (they used to live in Settings).
+  const addProduct = async () => {
+    productMenu.close()
+    const used = new Set(products.map((p) => p.code))
+    let n = products.length + 1
+    while (used.has(`P${n}`)) n++
+    try {
+      const p = await api<Product>('products/', { method: 'POST', body: { code: `P${n}`, name: 'New product', sort_order: n } })
+      setProducts((ps) => [...ps, p]); switchProduct(p.id); setNaming(true)
+    } catch (e) { setError(problem(e)) }
+  }
+  const rename = async (name: string) => {
+    setNaming(false)
+    if (!product || !name.trim() || name.trim() === product.name) return
+    try { const p = await api<Product>(`products/${product.id}/`, { method: 'PATCH', body: { name: name.trim() } }); setProducts((ps) => ps.map((x) => (x.id === p.id ? p : x))) } catch (e) { setError(problem(e)) }
+  }
+  const removeProduct = async () => {
+    setRemoving(false)
+    if (!product) return
+    try {
+      await api(`products/${product.id}/`, { method: 'DELETE' })
+      const rest = products.filter((p) => p.id !== product.id)
+      setProducts(rest)
+      if (rest.length) switchProduct(rest[0].id)
+    } catch (e) { setError(problem(e)) }
+  }
+
   const heading = (
     <Box sx={{ flex: '0 1 auto', minWidth: 0, pb: 1.75, pr: 1.25 }}>
-      <ButtonBase aria-haspopup="menu" onClick={productMenu.open} sx={{ font: 'inherit', mb: 0.75, borderRadius: 999, '&:hover': { textDecoration: 'underline' } }}>
+      <ButtonBase aria-haspopup="menu" onClick={productMenu.open} sx={{ font: 'inherit', mb: 0.75, '&:hover': { textDecoration: 'underline' } }}>
         <Typography variant="mono" sx={{ fontSize: 12 }}>Products / {product?.code ?? '…'} ▾</Typography>
       </ButtonBase>
-      <Typography variant="h2" component="h1" sx={{ overflowWrap: 'anywhere' }}>{product?.name ?? 'Products'}</Typography>
+      {naming
+        ? <Box component="input" autoFocus defaultValue={product?.name} aria-label="Product name" onBlur={(e: React.FocusEvent<HTMLInputElement>) => rename(e.target.value)}
+            onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setNaming(false) }}
+            sx={{ typography: 'h2', display: 'block', width: '100%', minWidth: 320, p: 0, border: 0, borderBottom: '2px solid', borderColor: 'currentColor', bgcolor: 'transparent', color: 'inherit', outline: 'none' }} />
+        : <Typography variant="h2" component="h1" sx={{ overflowWrap: 'anywhere' }}>{product?.name ?? 'Products'}</Typography>}
+      {removing && product && (
+        <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 0.75, mt: 1, flexWrap: 'wrap' }}>
+          <Typography sx={{ fontSize: 13 }}>Remove {product.name}? It's hidden everywhere, and an admin can bring it back.</Typography>
+          <Button variant="contained" onClick={removeProduct}>Remove</Button>
+          <Button onClick={() => setRemoving(false)}>Keep</Button>
+        </Stack>
+      )}
       <Menu anchorEl={productMenu.el} open={!!productMenu.el} onClose={productMenu.close}>
         {products.map((p) => (
           <MenuItem key={p.id} dense selected={p.id === productId} onClick={() => switchProduct(p.id)}>
             <Typography variant="mono" sx={{ width: 36, color: 'text.secondary' }}>{p.code}</Typography>{p.name}
           </MenuItem>
         ))}
+        <Divider />
+        <MenuItem dense onClick={addProduct}>New product</MenuItem>
+        <MenuItem dense disabled={!product} onClick={() => { productMenu.close(); setNaming(true) }}>Rename {product?.name}</MenuItem>
+        <MenuItem dense disabled={!product} onClick={() => { productMenu.close(); setRemoving(true) }}>Remove {product?.name}</MenuItem>
       </Menu>
     </Box>
   )
