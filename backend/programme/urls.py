@@ -21,5 +21,6 @@ urlpatterns = [
     path("programme/", views.programme),
     path("export/", views.export_preview),
     path("export.csv", views.export_csv),
+    path("export.xml", views.export_xml),
     *router.urls,
 ]
