@@ -1,9 +1,11 @@
+from django.contrib.auth import authenticate, login, logout
 from django.db.models import Q
 from django.http import HttpResponse
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import mixins, status, viewsets
-from rest_framework.decorators import action, api_view
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
 from . import live, services
@@ -20,9 +22,37 @@ class AdminCanChange(BasePermission):
         return request.method in SAFE_METHODS or request.user.is_staff
 
 
+@ensure_csrf_cookie
 @api_view(["GET"])
+@permission_classes([AllowAny])
+def csrf(request):
+    """Gives the browser its CSRF cookie, which every change must send back."""
+    return Response({"ok": True})
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def sign_in(request):
+    """Local sign-in for the POC. On Azure, Entra ID sign-in replaces this."""
+    user = authenticate(request, username=request.data.get("username"), password=request.data.get("password"))
+    if user is None:
+        return Response({"detail": "That username and password don't match."}, status=status.HTTP_400_BAD_REQUEST)
+    login(request, user)
+    return Response({"user": UserSerializer(user).data})
+
+
+@api_view(["POST"])
+def sign_out(request):
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def me(request):
-    """Who I am, and my profiles (a default one is made on first visit)."""
+    """Who is signed in ({"user": null} if nobody). Makes a first profile on the first visit."""
+    if not request.user.is_authenticated:
+        return Response({"user": None})
     if not request.user.profiles.exists():
         Profile.objects.create(owner=request.user, name="My view", is_default=True)
     return Response({"user": UserSerializer(request.user).data})
