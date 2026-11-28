@@ -11,13 +11,9 @@ export type Note = {
   activity?: number | null
   code?: string
   version?: number
-  here?: boolean
-  user?: { id: number; name: string; initials: string }
 }
 
-export type Reply = { editing: (product: number, activity: number | null) => void }
-
-export function useLive(watch: { products: number[]; programme: boolean }, onNote: (n: Note, reply: Reply) => void, enabled = true) {
+export function useLive(watch: { products: number[]; programme: boolean }, onNote: (n: Note) => void, enabled = true) {
   const socket = useRef<WebSocket | null>(null)
   const latest = useRef({ watch, onNote })
   useLayoutEffect(() => { latest.current = { watch, onNote } })
@@ -32,11 +28,10 @@ export function useLive(watch: { products: number[]; programme: boolean }, onNot
       ws.onopen = () => {
         retry = 0
         ws.send(JSON.stringify({ action: 'watch', ...latest.current.watch }))
-        if (!first) latest.current.onNote({ event: 'reconnected' }, { editing: () => {} })
+        if (!first) latest.current.onNote({ event: 'reconnected' })
         first = false
       }
-      const reply: Reply = { editing: (product, activity) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: 'editing', product, activity })) } }
-      ws.onmessage = (e) => latest.current.onNote(JSON.parse(e.data), reply)
+      ws.onmessage = (e) => latest.current.onNote(JSON.parse(e.data))
       ws.onclose = () => {
         if (stopped) return
         timer = window.setTimeout(connect, Math.min(30000, 1000 * 2 ** retry++))
@@ -52,10 +47,4 @@ export function useLive(watch: { products: number[]; programme: boolean }, onNot
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: 'watch', ...JSON.parse(key) }))
   }, [key])
 
-  return {
-    editing(product: number, activity: number | null) {
-      const ws = socket.current
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: 'editing', product, activity }))
-    },
-  }
 }
