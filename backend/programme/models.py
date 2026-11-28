@@ -6,6 +6,7 @@ weeks, colours) is not stored here: it lives in rules.py.
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 from . import rules
@@ -86,7 +87,7 @@ class Activity(models.Model):
     TYPE_CHOICES = [(t, t) for t in rules.TYPES]
     STATUS_CHOICES = [(s, s) for s in rules.STATUSES]
     TRACKED = ["code", "workstream_id", "name", "owner", "type", "status", "start",
-               "end", "baseline_end", "on_roadmap", "comments", "sort_order"]
+               "end", "baseline_end", "percent_complete", "on_roadmap", "comments", "sort_order"]
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="activities")
     workstream = models.ForeignKey(Workstream, on_delete=models.PROTECT, null=True, blank=True,
@@ -99,6 +100,9 @@ class Activity(models.Model):
     start = models.DateField(null=True, blank=True)
     end = models.DateField(null=True, blank=True)
     baseline_end = models.DateField(null=True, blank=True)
+    percent_complete = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(100)],
+        help_text="How far through it is, 0 to 100. Typed in; not in the spreadsheet.")
     on_roadmap = models.BooleanField(default=False)
     comments = models.TextField(blank=True)
     sort_order = models.PositiveIntegerField(default=0)

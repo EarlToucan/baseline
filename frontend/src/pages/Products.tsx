@@ -23,8 +23,8 @@ import { useMenu } from '../components/useMenu'
 
 type Args = { on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void }
 
-const BLANK: Draft = { workstream: null, name: '', owner: '', type: 'Activity', status: 'Not started', start: null, end: null, baseline_end: null, on_roadmap: true, comments: '' }
-const toDraft = (a: Activity): Draft => ({ workstream: a.workstream, name: a.name, owner: a.owner, type: a.type, status: a.status, start: a.start, end: a.end, baseline_end: a.baseline_end, on_roadmap: a.on_roadmap, comments: a.comments })
+const BLANK: Draft = { workstream: null, name: '', owner: '', type: 'Activity', status: 'Not started', start: null, end: null, baseline_end: null, percent_complete: null, on_roadmap: true, comments: '' }
+const toDraft = (a: Activity): Draft => ({ workstream: a.workstream, name: a.name, owner: a.owner, type: a.type, status: a.status, start: a.start, end: a.end, baseline_end: a.baseline_end, percent_complete: a.percent_complete, on_roadmap: a.on_roadmap, comments: a.comments })
 const same = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b)
 
 function problem(e: unknown): string {
