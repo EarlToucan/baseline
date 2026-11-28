@@ -1,6 +1,5 @@
 // The Products page: one product sheet (P1 to P20) as a page, with editing.
-// The bar holds the product name (click "Products / P1" to switch), who else is
-// here, the Gantt range, a workstream filter and Add activity. Click a row to
+// The bar holds the product name (click "Products / P1" to switch), the Gantt range, a workstream filter and Add activity. Click a row to
 // edit it in the panel: on the right on desktop, under the table on tablet, full
 // screen on phones.
 
@@ -16,16 +15,13 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { api, apiAll, ApiError, type Activity, type AppSettings, type Product, type Workstream } from '../api'
-import { ActivityCards, ActivityTable, Initials, type Editor } from '../components/ActivityTable'
+import { ActivityCards, ActivityTable } from '../components/ActivityTable'
 import EditPanel, { type Draft } from '../components/EditPanel'
 import { monthRange } from '../components/gantt'
 import RangeButton from '../components/RangeButton'
 import { useMenu } from '../components/useMenu'
 
-type Args = {
-  on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void
-  here: Editor[]; editors: Record<number, Editor[]>; onEditing: (activity: number | null) => void
-}
+type Args = { on: boolean; tick: number; productId: number | null; setProductId: (id: number) => void }
 
 const BLANK: Draft = { workstream: null, name: '', owner: '', type: 'Activity', status: 'Not started', start: null, end: null, baseline_end: null, on_roadmap: true, comments: '' }
 const toDraft = (a: Activity): Draft => ({ workstream: a.workstream, name: a.name, owner: a.owner, type: a.type, status: a.status, start: a.start, end: a.end, baseline_end: a.baseline_end, on_roadmap: a.on_roadmap, comments: a.comments })
@@ -38,7 +34,7 @@ function problem(e: unknown): string {
   return e.message
 }
 
-export function useProducts({ on, tick, productId, setProductId, here, editors, onEditing }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
+export function useProducts({ on, tick, productId, setProductId }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
   const phone = useMediaQuery(useTheme().breakpoints.down('sm'))
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [products, setProducts] = useState<Product[]>([])
@@ -84,14 +80,12 @@ export function useProducts({ on, tick, productId, setProductId, here, editors, 
     const a = rows?.find((r) => r.id === id)
     if (!a) return
     setSelected(id); setOriginal(a); setDraft(toDraft(a)); setClash(null); setError('')
-    onEditing(id)
   }
   const add = () => {
     setSelected('new'); setOriginal(null); setClash(null); setError('')
     setDraft({ ...BLANK, workstream: workstreams.find((w) => w.name === ws)?.id ?? null })
-    onEditing(null)
   }
-  const close = () => { setSelected(null); setOriginal(null); setClash(null); setError(''); onEditing(null) }
+  const close = () => { setSelected(null); setOriginal(null); setClash(null); setError('') }
   const switchProduct = (id: number) => { close(); setWs(''); setRange({ from: '', to: '' }); setRows(null); setProductId(id); productMenu.close() }
 
   const save = async (over?: Activity) => {
@@ -104,7 +98,6 @@ export function useProducts({ on, tick, productId, setProductId, here, editors, 
         : await api<Activity>('activities/', { method: 'POST', body })
       setRows((rs) => rs && (rs.some((r) => r.id === a.id) ? rs.map((r) => (r.id === a.id ? a : r)) : [...rs, a]))
       setSelected(a.id); setOriginal(a); setDraft(toDraft(a)); setClash(null)
-      onEditing(a.id)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setClash((e.data as { current: Activity }).current)
       else setError(problem(e))
@@ -144,12 +137,6 @@ export function useProducts({ on, tick, productId, setProductId, here, editors, 
 
   const bar = (
     <Stack direction="row" useFlexGap sx={{ flex: '1 1 auto', justifyContent: { md: 'flex-end' }, alignItems: 'center', flexWrap: 'wrap', gap: 0.75, pb: 1.75 }}>
-      {here.length > 0 && (
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, mr: 1 }} title={here.map((h) => h.name).join(', ') + ' also here'}>
-          <Typography sx={{ fontSize: 13 }}>Also here</Typography>
-          <Initials people={here} size={24} />
-        </Stack>
-      )}
       <RangeButton prefix="Gantt: " from={from} to={to} onChange={(p) => setRange((r) => ({ from: p.from ?? (r.from || from), to: p.to ?? (r.to || to) }))} onReset={() => setRange({ from: '', to: '' })} />
       <Button aria-haspopup="menu" onClick={wsMenu.open}>Workstream: {ws || 'All'}</Button>
       <Button variant="contained" onClick={add}>Add activity</Button>
@@ -168,7 +155,7 @@ export function useProducts({ on, tick, productId, setProductId, here, editors, 
       onTakeTheirs={takeTheirs} onKeepMine={keepMine}
     />
   )
-  const list = { rows: shown, range: gantt, today, selected, editors, onPick: pick }
+  const list = { rows: shown, range: gantt, today, selected, onPick: pick }
 
   const body = rows === null ? null : (
     <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, height: { lg: '100%' } }}>

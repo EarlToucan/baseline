@@ -17,6 +17,7 @@ export const fonts = {
 // Fixed brand pieces: the landing wall is always drawn on navy in the brand colours.
 export const brand = {
   wallNavy: '#192D38',
+  wallText: '#BEDAE5', // Sky: text sitting on the wall
   brilliance: ['#B9FF00', '#94CE0D', '#7BAE16', '#537924', '#39572D'],
 }
 
