@@ -103,7 +103,8 @@ export default function Carousel({ at, onGo, wall, settingsOpen, onCloseSettings
   const ease = theme.transitions.easing.easeInOut
 
   return (
-    <Box ref={view} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'clip' }}>
+    // The clip reaches up under the top bar so the home wall can run up to the bar's line.
+    <Box ref={view} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'clip', overflowClipMargin: `${sizes.bar - sizes.line}px` }}>
       {/* Everything below Settings: pushed down while it's open */}
       <Box sx={{ position: 'absolute', inset: 0, transform: `translateY(${push}px)`, transition: `transform .45s ${ease}`,
         '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }}>

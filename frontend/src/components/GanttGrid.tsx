@@ -23,6 +23,7 @@ export type GridRow = {
   onClick?: () => void
   dim?: boolean // faded (used while hovering a bar to show what it depends on)
   seam?: ReactNode // drawn on the line under the row, across the table part (Products: add a row here)
+  ghost?: boolean // a blank row that will be added when you let go (Products: dragging the plus down)
   className?: string
 }
 
@@ -98,6 +99,17 @@ export default function GanttGrid({ cols, rows, range, fy, today, label }: { col
             // The chart part of a heading row is a light tint, so today and the grid lines show through it.
             <Box key={r.key} role="row" sx={{ display: 'flex', height: ROW_H, background: `color-mix(in srgb, ${text} 6%, transparent)`, boxShadow: `inset 0 -1px ${faint}`, position: 'relative', zIndex: 1 }}>
               <Box sx={{ width: L, flex: 'none', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, bgcolor: 'surface.base', borderRight: 1, borderColor: rule, boxShadow: `inset 0 -1px ${faint}`, display: 'flex', alignItems: 'center', px: '10px', fontWeight: 500, fontSize: 13, whiteSpace: 'nowrap' }}>{r.group}</Box>
+            </Box>
+          ) : r.ghost ? (
+            <Box key={r.key} role="row" aria-hidden sx={{ display: 'flex', height: ROW_H, position: 'relative', zIndex: 1 }}>
+              <Box sx={{ display: 'flex', position: stick ? 'sticky' : 'relative', left: 0, zIndex: 2, flex: 'none', color: 'text.secondary', fontStyle: 'italic',
+                bgcolor: `color-mix(in srgb, ${theme.palette.primary.main} 10%, ${bg})`, borderRight: 1, borderColor: rule,
+                outline: `1px dashed color-mix(in srgb, ${theme.palette.primary.main} 70%, transparent)`, outlineOffset: -3 }}>
+                {cols.map((c, i) => (
+                  <Box key={c.key} sx={{ width: c.width, flex: 'none', display: 'flex', alignItems: 'center', px: '10px', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden' }}>{r.cells?.[i]}</Box>
+                ))}
+              </Box>
+              <Box sx={{ width: TW, flex: 'none', boxShadow: `inset 0 -1px ${faint}` }} />
             </Box>
           ) : (
             <Box key={r.key} role="row" className={r.className} onClick={r.onClick}
