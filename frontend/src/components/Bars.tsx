@@ -2,9 +2,9 @@
 //   - the bar, in its status colour. With a % complete, the done part is solid and the
 //     part still to do is a lighter shade of the same colour;
 //   - a milestone is a diamond;
-//   - the baseline: a thin bracket ] at the baseline end. Late: the bracket is red and a
-//     red line runs on from it to the real end. Early: the bracket is green and a green
-//     line runs back from it to the real end, showing the time saved.
+//   - the baseline: a solid upright line at the baseline end (James, 28 Nov: no bracket
+//     ends). Late: the line is red and a red line runs on from it to the real end.
+//     Early: it's green and a green line runs back from it to the real end.
 // Flags fill their whole table cell (option A).
 
 import Box from '@mui/material/Box'
@@ -45,7 +45,7 @@ export function Bar({ range, start, end, baseline, status, percent, milestone, o
   if (baseline && finish) {
     const b = xEnd(range, baseline), f = milestone ? (xOf(range, finish) + xEnd(range, finish)) / 2 : xEnd(range, finish)
     const tone = finish > baseline ? s.pastBaseline : finish < baseline ? s.completed : 'text.secondary'
-    parts.push(<Box key="k" aria-hidden sx={{ position: 'absolute', top: 8, height: 22, left: b - 7, width: 7, border: '1.5px solid', borderLeft: 0, borderColor: tone, zIndex: 4 }} />)
+    parts.push(<Box key="k" aria-hidden sx={{ position: 'absolute', top: 8, height: 22, left: b - 1, width: 2, bgcolor: tone, zIndex: 4 }} />)
     if (finish !== baseline) {
       const [from, to] = finish > baseline ? [b, f] : [f, b]
       parts.push(<Box key="s" aria-hidden sx={{ position: 'absolute', top: 18, height: 2, left: from, width: Math.max(0, to - from), bgcolor: tone, zIndex: 4 }} />)
