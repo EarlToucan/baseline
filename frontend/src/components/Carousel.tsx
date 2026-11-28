@@ -88,7 +88,7 @@ export default function Carousel({ at, onGo, wall, settings, settingsActions, pa
   const pageColour = (key: PageKey) => theme.palette.page[key]
 
   return (
-    <Box ref={view} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden' }}>
+    <Box ref={view} sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'clip' }}>
       <Box
         sx={{ position: 'absolute', left: 0, right: 0, top: 0, transform: `translateY(${-stop(at)}px)`,
           transition: sliding ? `transform ${SLIDE} ${theme.transitions.easing.easeInOut}` : 'none',
@@ -131,7 +131,7 @@ export default function Carousel({ at, onGo, wall, settings, settingsActions, pa
         {/* The pages, each one screen tall, leaving room for its own thin tabs */}
         {pages.map((p, i) => (
           <Box key={p.key} component="section" aria-label={p.title} inert={at !== i + 1}
-            sx={{ height: V, pt: `${i * sizes.strip}px`, pb: `${(n - 1 - i) * sizes.strip}px`, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            sx={{ height: V, pt: `${i * sizes.strip}px`, pb: `${(n - 1 - i) * sizes.strip}px`, display: 'flex', flexDirection: 'column', overflow: 'clip' }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-end', flexWrap: { xs: 'wrap', md: 'nowrap' }, columnGap: 1.5, px: 2, pt: 2.75, flex: 'none',
               bgcolor: pageColour(p.key).main, color: pageColour(p.key).contrastText,
               '& .MuiChip-root, & .MuiButton-outlined': { borderColor: 'currentColor', color: 'inherit' },

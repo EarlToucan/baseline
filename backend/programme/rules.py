@@ -91,16 +91,18 @@ def status_colour(type_, status, colours: dict) -> str:
     return colours.get(status, "")
 
 
-def rollup(rows, data_date):
+def rollup(rows, data_date, roadmap_only=True):
     """The Programme tab for one product.
 
     rows: dicts with workstream, name, status, start, end, baseline_end, on_roadmap,
     already in the product's row order. Returns one dict per workstream, in the
     order each workstream first appears among roadmap rows.
+    roadmap_only=False is Baseline's own addition: roll up every named row, not
+    just the roadmap ones (the spreadsheet always uses roadmap rows).
     """
     groups = {}
     for r in rows:
-        if r["on_roadmap"] and r["name"] and (r["workstream"] or "").strip():
+        if (r["on_roadmap"] or not roadmap_only) and r["name"] and (r["workstream"] or "").strip():
             groups.setdefault(r["workstream"], []).append(r)
     out = []
     for ws, items in groups.items():

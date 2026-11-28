@@ -8,9 +8,14 @@ export type Profile = {
 }
 export type Product = { id: number; code: string; name: string; archived: boolean }
 export type ProgrammeRow = {
-  code: string; product: string; workstream: string; activities: number; done: number
+  product_id: number; code: string; product: string; workstream: string; activities: number; done: number
   start: string | null; end: string | null; status: string; baseline_end: string | null
   variance_days: number | null; flag: string
+}
+
+export type AppSettings = {
+  default_gantt_from: string; default_gantt_to: string; data_date: string | null; fy_start_month: number
+  timeline_start: string; today: string; colours: Record<string, string>
 }
 
 export class ApiError extends Error {
