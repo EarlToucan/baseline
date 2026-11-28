@@ -17,12 +17,16 @@ class UserSerializer(serializers.ModelSerializer):
 
 class AppSettingsSerializer(serializers.ModelSerializer):
     timeline_start = serializers.DateField(read_only=True)
+    today = serializers.SerializerMethodField()
     colours = serializers.SerializerMethodField()
 
     class Meta:
         model = AppSettings
         fields = ["default_gantt_from", "default_gantt_to", "data_date", "fy_start_month",
-                  "timeline_start", "colours"]
+                  "timeline_start", "today", "colours"]
+
+    def get_today(self, obj):
+        return obj.today()
 
     def get_colours(self, s):
         return s.all_colours()
