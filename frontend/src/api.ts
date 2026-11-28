@@ -4,7 +4,7 @@
 export type User = { id: number; username: string; name: string; email: string; is_staff: boolean }
 export type Profile = {
   id: number; owner: User; name: string; is_default: boolean; colours: Record<string, string>
-  moving_glass: boolean; filters: Record<string, string>; my_access: 'owner' | 'edit' | 'use'
+  moving_glass: boolean; custom_themes: ({ name: string; colours: Record<string, string> } | null)[]; filters: Record<string, string>; my_access: 'owner' | 'edit' | 'use'
   shared_with_everyone: boolean; shares: { id: number; user: number; can_edit: boolean }[]
 }
 export type Person = { id: number; username: string; name: string }

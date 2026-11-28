@@ -184,6 +184,8 @@ class Profile(models.Model):
     is_default = models.BooleanField(default=False)
     colours = models.JSONField(default=dict, blank=True)
     moving_glass = models.BooleanField(default=True)
+    custom_themes = models.JSONField(default=list, blank=True,
+                                     help_text="Up to 4 saved colour sets: [{name, colours}] or null for an empty slot")
     filters = models.JSONField(default=dict, blank=True,
                                help_text="include, product, workstream, status, type, flag, from, to")
     gantt_from = models.DateField(null=True, blank=True)
@@ -217,6 +219,7 @@ class Feedback(models.Model):
     kind = models.CharField(max_length=10, choices=KINDS)
     message = models.TextField()
     page = models.CharField(max_length=200, blank=True)
+    screenshot = models.TextField(blank=True, help_text="A picture of the page as a data URL (JPEG), if the sender included one")
     sent_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

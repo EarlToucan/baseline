@@ -104,7 +104,7 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Profile
-        fields = ["id", "owner", "name", "is_default", "colours", "moving_glass", "filters",
+        fields = ["id", "owner", "name", "is_default", "colours", "moving_glass", "custom_themes", "filters",
                   "gantt_from", "gantt_to", "shared_with_everyone", "shares", "my_access", "updated_at"]
 
     def get_my_access(self, p):
@@ -120,8 +120,19 @@ class ProfileSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Only admins can share a profile with everyone.")
         return value
 
+    def validate_custom_themes(self, value):
+        if not isinstance(value, list) or len(value) > 4:
+            raise serializers.ValidationError("Up to 4 custom themes.")
+        return value
+
 
 class FeedbackSerializer(serializers.ModelSerializer):
     class Meta:
         model = Feedback
-        fields = ["id", "kind", "message", "page", "sent_at"]
+        fields = ["id", "kind", "message", "page", "screenshot", "sent_at"]
+
+    def validate_screenshot(self, value):
+        if value and (not value.startswith("data:image/") or len(value) > 3_000_000):
+            raise serializers.ValidationError("The screenshot must be a picture under about 2 MB.")
+        return value
+
