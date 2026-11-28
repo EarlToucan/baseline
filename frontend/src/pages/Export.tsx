@@ -13,9 +13,10 @@ import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
-import { api, apiAll, type Product, type Profile, type Workstream } from '../api'
+import { api, apiAll, type Portfolio, type Product, type Profile, type Workstream } from '../api'
 import FilterButton from '../components/FilterButton'
 import { fonts } from '../theme'
+import type { Words } from '../words'
 
 // Same names and order as CSV_COLUMNS in backend/programme/services.py.
 const CSV_COLUMNS = [
@@ -30,10 +31,9 @@ export const FORMATS = { csv: 'CSV for Figma', msp: 'MS Project XML', p6: 'Prima
 const SHORT: Record<Format, string> = { csv: 'CSV', msp: 'MS Project', p6: 'P6' }
 export type Format = keyof typeof FORMATS
 
-type Key = 'include' | 'product' | 'workstream' | 'status' | 'type' | 'flag'
+type Key = 'include' | 'portfolio' | 'product' | 'workstream' | 'status' | 'type' | 'flag'
 type Filters = Record<Key, string>
-const DEFAULTS: Filters = { include: 'Roadmap items only', product: 'All', workstream: 'All', status: 'All', type: 'All', flag: 'All' }
-const LABEL: Record<Key, string> = { include: 'Include', product: 'Product', workstream: 'Workstream', status: 'Status', type: 'Type', flag: 'Flag' }
+const DEFAULTS: Filters = { include: 'Roadmap items only', portfolio: 'All', product: 'All', workstream: 'All', status: 'All', type: 'All', flag: 'All' }
 const FIXED: Partial<Record<Key, string[]>> = {
   include: ['Roadmap items only', 'All items'],
   status: ['All', 'Not started', 'In progress', 'Completed'],
@@ -41,10 +41,12 @@ const FIXED: Partial<Record<Key, string[]>> = {
   flag: ['All', 'Complete', 'Overdue', 'Late start', 'Behind baseline', 'On track'],
 }
 
-type Args = { on: boolean; tick: number; profile: Profile | null; format: Format; setFormat: (f: Format) => void }
+type Args = { on: boolean; tick: number; profile: Profile | null; format: Format; setFormat: (f: Format) => void; W: Words }
 
-export function useExport({ on, tick, profile, format, setFormat }: Args): { bar: ReactNode; body: ReactNode } {
-  const [products, setProducts] = useState<string[]>([])
+export function useExport({ on, tick, profile, format, setFormat, W }: Args): { bar: ReactNode; body: ReactNode } {
+  const LABEL: Record<Key, string> = { include: 'Include', portfolio: 'Portfolio', product: W.One, workstream: 'Workstream', status: 'Status', type: 'Type', flag: 'Flag' }
+  const [products, setProducts] = useState<Product[]>([])
+  const [portfolios, setPortfolios] = useState<string[]>([])
   const [workstreams, setWorkstreams] = useState<string[]>([])
   const [rows, setRows] = useState<Record<string, string | number>[] | null>(null)
   const [picked, setPicked] = useState<Partial<Filters>>({})
@@ -53,7 +55,8 @@ export function useExport({ on, tick, profile, format, setFormat }: Args): { bar
 
   useEffect(() => {
     if (!on) return
-    apiAll<Product>('products/').then((ps) => setProducts(ps.filter((p) => !p.archived).map((p) => p.name))).catch(() => {})
+    apiAll<Product>('products/').then((ps) => setProducts(ps.filter((p) => !p.archived))).catch(() => {})
+    api<Portfolio[]>('portfolios/').then((ps) => setPortfolios(ps.map((p) => p.name))).catch(() => {})
     apiAll<Workstream>('workstreams/').then((ws) => setWorkstreams(ws.map((w) => w.name))).catch(() => {})
   }, [on, tick])
   useEffect(() => {
@@ -69,12 +72,14 @@ export function useExport({ on, tick, profile, format, setFormat }: Args): { bar
   const href = format === 'csv' ? `/api/export.csv?${q}` : `/api/export.xml?kind=${format}&${q}`
 
   const pick = (k: Key, v: string) => {
-    const next = { ...picked, [k]: v }
+    // Picking a portfolio clears a product from another one.
+    const next = { ...picked, [k]: v, ...(k === 'portfolio' && v !== 'All' && !products.some((p) => p.name === f.product && p.portfolio_name === v) ? { product: 'All' } : {}) }
     setPicked(next)
     // Remember the choice in my own profile (only the owner can change it).
     if (profile?.my_access === 'owner') api(`profiles/${profile.id}/`, { method: 'PATCH', body: { filters: { ...profile.filters, ...f, ...next } } }).catch(() => {})
   }
-  const options = (k: Key) => FIXED[k] ?? ['All', ...(k === 'product' ? products : workstreams)]
+  const inPortfolio = products.filter((p) => f.portfolio === 'All' || p.portfolio_name === f.portfolio).map((p) => p.name)
+  const options = (k: Key) => FIXED[k] ?? ['All', ...(k === 'product' ? inPortfolio : k === 'portfolio' ? portfolios : workstreams)]
   const n = rows?.length ?? 0
 
   const bar = (
@@ -107,8 +112,8 @@ export function useExport({ on, tick, profile, format, setFormat }: Args): { bar
     <Box sx={{ overflow: 'auto', height: '100%' }}>
       <Typography sx={{ px: 4, pt: 2, pb: 1, fontSize: 13, color: 'text.secondary', maxWidth: '90ch' }}>
         {format === 'msp'
-          ? 'Open the downloaded file in MS Project (File > Open, then pick the .xml). Each product becomes a summary task with its activities, dates, % complete, baseline finish and links.'
-          : 'Import the downloaded file in Primavera P6 (File > Import > Primavera PM XML). Each product becomes a WBS node with its activities, dates, % complete, baseline finish and links.'}
+          ? `Open the downloaded file in MS Project (File > Open, then pick the .xml). Each ${W.one} becomes a summary task with its activities, dates, % complete, baseline finish and links.`
+          : `Import the downloaded file in Primavera P6 (File > Import > Primavera PM XML). Each ${W.one} becomes a WBS node with its activities, dates, % complete, baseline finish and links.`}
       </Typography>
       <Box component="pre" sx={{ m: 0, px: 4, pb: 3, fontFamily: fonts.mono, fontSize: 12, lineHeight: 1.6, color: 'text.secondary', borderTop: 1, borderColor: 'divider', pt: 2 }}>
         {xml?.key === xmlKey ? xml.text.split('\n').slice(0, 400).join('\n') : 'Loading…'}

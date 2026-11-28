@@ -8,8 +8,13 @@ export type Profile = {
   shared_with_everyone: boolean; shares: { id: number; user: number; can_edit: boolean }[]
 }
 export type Person = { id: number; username: string; name: string }
+export type Access = 'owner' | 'edit' | 'view'
+export type Portfolio = {
+  id: number; name: string; description: string; owner: User | null; sort_order: number
+  shares: { id: number; user: number; can_edit: boolean }[]; my_access: Access
+}
 export type Product = {
-  id: number; code: string; name: string; description: string; gantt_from: string | null; gantt_to: string | null
+  id: number; portfolio: number | null; portfolio_name: string; my_access: Access | null; code: string; name: string; description: string; gantt_from: string | null; gantt_to: string | null
   sort_order: number; archived: boolean
 }
 export type Workstream = { id: number; name: string; sort_order: number }
@@ -22,14 +27,14 @@ export type Activity = {
 export type LinkType = 'FS' | 'SS' | 'FF' | 'SF'
 export type Link = { id: number; predecessor: number; predecessor_code: string; successor: number; successor_code: string; type: LinkType; lag_days: number }
 export type ProgrammeRow = {
-  product_id: number; code: string; product: string; workstream: string; activities: number; done: number
+  product_id: number; code: string; product: string; portfolio_id: number | null; portfolio: string; workstream: string; activities: number; done: number
   start: string | null; end: string | null; status: string; baseline_end: string | null
   variance_days: number | null; flag: string
 }
 
 export type AppSettings = {
   default_gantt_from: string; default_gantt_to: string; data_date: string | null; fy_start_month: number
-  timeline_start: string; today: string; colours: Record<string, string>
+  timeline_start: string; today: string; colours: Record<string, string>; item_word: 'Product' | 'Project'
 }
 
 export class ApiError extends Error {
