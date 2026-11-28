@@ -12,6 +12,8 @@ import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import { sizes } from '../theme'
 import { GLASS_RAMP, wallBands } from './wallGeometry'
+import GlassPicker from './GlassPicker'
+import { useGlassLook } from './glassLook'
 
 const FLOW = 160 // how far, in pixels, the dents can drift after the mouse
 
@@ -25,6 +27,8 @@ uniform vec2 offset;    // how far the water has drifted, CSS pixels
 uniform float freq;     // dent size
 uniform float scale;    // how far a dent bends the bands
 uniform float ramp[${GLASS_RAMP.length * 2}];
+uniform int look;       // TEMPORARY: which glass iteration (glassLook.ts)
+uniform vec3 bg;        // the wall colour, for the faint copies in Echo
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -48,14 +52,63 @@ float strength(float x) {
   return 1.0;
 }
 
+// Soft layered noise, about -1 to 1.
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 2; i++) { v += a * noise(p); p = p * 2.03 + vec2(13.7, 4.1); a *= 0.5; }
+  return v * 2.0;
+}
+
+vec3 at(vec2 p) { return texture2D(bands, clamp(p / size, 0.0, 1.0)).rgb; }
+
+// Only the colours behind are bent: no sheen, no white, no fog. Every look is zero on the
+// left (s = 0: certain) and grows towards the right edge (s = 1: least certain).
 void main() {
   vec2 px = vec2(gl_FragCoord.x, size.y * dpr - gl_FragCoord.y) / dpr; // CSS pixels, top left origin
   float s = strength(px.x / size.x);
   vec2 q = (px - offset) * freq;
-  vec2 bent = px + scale * s * 0.35 * waves(q);
-  // Only the colours behind are bent: no sheen, no white, no fog.
-  gl_FragColor = vec4(texture2D(bands, clamp(bent / size, 0.0, 1.0)).rgb, 1.0);
+  vec3 col;
+  if (look == 1) {
+    // Swell: the same waves, longer and much bigger, growing faster towards the edge.
+    col = at(px + scale * s * s * 1.1 * waves(q * 0.6));
+  } else if (look == 2) {
+    // Chop: the waves get smaller and faster as certainty drops, two sets crossing.
+    // Smaller waves move less, so the bands stay in one piece instead of shredding.
+    float f = 0.6 + 1.6 * s;
+    vec2 q2 = q * f;
+    col = at(px + scale * s * (0.4 / f) * (waves(q2) + 0.35 * waves(q2 * 1.9 + 5.0)));
+  } else if (look == 3) {
+    // Tremor: mostly up and down, like a shaky hand drawing the line.
+    float w = sin(px.x * freq * 0.9 + 3.0 * noise(q * 0.35)) + 0.6 * sin(px.x * freq * 2.7 + 1.3 + 2.0 * noise(q * 0.8 + 3.0));
+    col = at(px + vec2(scale * s * 0.15 * noise(q * 0.5), scale * s * s * 0.75 * w));
+  } else if (look == 4) {
+    // Echo: each band splits into faint copies that drift apart: several possible paths.
+    vec2 base = px + scale * s * 0.3 * waves(q);
+    float spread = scale * s * s * 0.55;
+    vec3 c = at(base);
+    vec3 up = at(base + vec2(0.0, spread) + scale * s * 0.25 * waves(q * 1.3 + 7.0));
+    vec3 dn = at(base - vec2(0.0, spread) + scale * s * 0.25 * waves(q * 1.3 - 4.0));
+    col = max(c, max(mix(bg, up, 0.45), mix(bg, dn, 0.45)));
+  } else if (look == 5) {
+    // Marble: domain warping, folding the picture through itself (after Inigo Quilez).
+    // Large, slow swirls: fine detail here shreds the bands, so keep it broad.
+    vec2 p = q * 0.14;
+    vec2 a = vec2(fbm(p), fbm(p + vec2(5.2, 1.3)));
+    vec2 b = vec2(fbm(p + 1.5 * a + vec2(1.7, 9.2)), fbm(p + 1.5 * a + vec2(8.3, 2.8)));
+    col = at(px + scale * s * s * 0.95 * b);
+  } else {
+    col = at(px + scale * s * 0.35 * waves(q));
+  }
+  gl_FragColor = vec4(col, 1.0);
 }`
+
+// Any CSS colour as 0 to 1 red, green, blue (the canvas turns it into #rrggbb for us).
+function rgb(css: string): [number, number, number] {
+  const g = document.createElement('canvas').getContext('2d')!
+  g.fillStyle = css
+  const h = String(g.fillStyle)
+  return h.startsWith('#') ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number] : [0, 0, 0]
+}
 
 function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, bg: string, colours: string[]) {
   canvas.width = Math.round(W * dpr)
@@ -79,6 +132,7 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
   const key = colours.join()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const look = useGlassLook()
 
   useEffect(() => {
     const el = box.current!, out = canvas.current!
@@ -113,6 +167,8 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
         [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
       const u = (n: string) => gl.getUniformLocation(prog, n)
       gl.uniform1fv(u('ramp'), GLASS_RAMP.flat())
+      gl.uniform1i(u('look'), look)
+      gl.uniform3fv(u('bg'), rgb(bg))
       draw = () => {
         gl.viewport(0, 0, out.width, out.height)
         gl.uniform2f(u('offset'), water.x, water.y)
@@ -176,12 +232,13 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
       el.removeEventListener('pointerleave', leave)
       cancelAnimationFrame(water.raf)
     }
-  }, [glass, bg, key])
+  }, [glass, bg, key, look])
 
   return (
     // The wall starts under the top bar, at its line: the bar is see-through below the line on home.
     <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, mt: `${sizes.line - sizes.bar}px`, overflow: 'hidden', bgcolor: 'wall.main' }}>
       <Box component="canvas" ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      {import.meta.env.DEV && glass && <GlassPicker />}
     </Box>
   )
 }
