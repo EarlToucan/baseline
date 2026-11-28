@@ -4,16 +4,13 @@
 
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import Table from '@mui/material/Table'
-import TableBody from '@mui/material/TableBody'
-import TableCell from '@mui/material/TableCell'
-import TableHead from '@mui/material/TableHead'
-import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { useTheme } from '@mui/material/styles'
 import type { ProgrammeRow } from '../api'
 import FlagChip from './FlagChip'
-import { dayMonth, months, span, week, type Range } from './gantt'
+import { Bar, FlagCell } from './Bars'
+import GanttGrid, { type Col, type GridRow } from './GanttGrid'
+import { dayMonth, months, shortDate, span, week, type Range } from './gantt'
 
 // One bar in the status colour; anything after the baseline end is red.
 function Bars({ r, range, thick }: { r: ProgrammeRow; range: Range; thick: number }) {
@@ -58,45 +55,22 @@ export function MonthHeader({ range }: { range: Range }) {
   )
 }
 
-export function RollupTable({ rows, range, today, onOpen }: { rows: ProgrammeRow[]; range: Range | null; today: string; onOpen: (id: number) => void }) {
-  const wide = { display: { sm: 'none', md: 'table-cell' } } // hidden on tablet
-  const gantt = { p: 0, width: { sm: '52%', lg: '58%' }, position: 'relative', borderLeft: 1, borderLeftColor: 'divider' }
-  return (
-    <Table stickyHeader size="small" aria-label="Portfolio roll-up">
-      <TableHead>
-        <TableRow>
-          <TableCell>Product</TableCell>
-          <TableCell>Workstream</TableCell>
-          <TableCell sx={wide}>Done</TableCell>
-          <TableCell sx={wide}>Start</TableCell>
-          <TableCell>End</TableCell>
-          <TableCell sx={wide}>± days</TableCell>
-          <TableCell>Flag</TableCell>
-          <TableCell sx={gantt}>
-            {range && <MonthHeader range={range} />}
-          </TableCell>
-        </TableRow>
-      </TableHead>
-      <TableBody>
-        {rows.map((r) => (
-          <TableRow key={r.code + r.workstream} hover tabIndex={0} onClick={() => onOpen(r.product_id)}
-            onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.product_id) }}
-            sx={{ cursor: 'pointer', '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
-            <TableCell>{r.product}</TableCell>
-            <TableCell>{r.workstream}</TableCell>
-            <TableCell sx={wide}>{r.done}/{r.activities}</TableCell>
-            <TableCell sx={wide}>{dayMonth(r.start)}</TableCell>
-            <TableCell>{dayMonth(r.end)}</TableCell>
-            <TableCell sx={wide}>{r.variance_days === null ? '' : String(r.variance_days).replace('-', '−')}</TableCell>
-            <TableCell><FlagChip flag={r.flag} /></TableCell>
-            <TableCell sx={gantt}>
-              {range && <Box sx={{ position: 'absolute', inset: 0 }}><MonthLines range={range} /><Today range={range} today={today} full /><Bars r={r} range={range} thick={14} /></Box>}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
+// Desktop: the table stays put on the left while the Gantt scrolls sideways.
+export function RollupTable({ rows, range, today, fy, onOpen }: { rows: ProgrammeRow[]; range: Range | null; today: string; fy: number; onOpen: (id: number) => void }) {
+  const cols: Col[] = [
+    { key: 'p', label: 'Product', width: 190 }, { key: 'w', label: 'Workstream', width: 120 }, { key: 'd', label: 'Done', width: 64, align: 'right' },
+    { key: 's', label: 'Start', width: 88 }, { key: 'e', label: 'End', width: 88 }, { key: 'f', label: 'Flag', width: 112 },
+  ]
+  const grid: GridRow[] = rows.map((r) => ({
+    key: r.code + r.workstream,
+    onClick: () => onOpen(r.product_id),
+    cells: [
+      <Box key="p" component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.product}>{r.product}</Box>,
+      r.workstream, `${r.done}/${r.activities}`, shortDate(r.start), shortDate(r.end), <FlagCell key="f" flag={r.flag} />,
+    ],
+    timeline: range && <Bar range={range} start={r.start} end={r.end} baseline={r.baseline_end} status={r.status} label={`${r.product} · ${r.workstream}`} />,
+  }))
+  return <GanttGrid label="Portfolio roll-up" cols={cols} rows={grid} range={range} fy={fy} today={today} />
 }
 
 export function RollupCard({ r, range, today, onOpen }: { r: ProgrammeRow; range: Range | null; today: string; onOpen: (id: number) => void }) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { at, dayMonth, monthRange, monthYear, months, span, week } from './gantt'
+import { at, dayMonth, monthCount, monthRange, monthYear, months, quarters, shortDate, span, week, xOf } from './gantt'
 
 const r = monthRange('2026-06', '2027-05')
 
@@ -42,4 +42,19 @@ describe('gantt', () => {
     expect(dayMonth('2027-02-28')).toBe('28/02')
     expect(monthYear('2026-06')).toBe('Jun 26')
   })
+})
+
+describe('sideways Gantt', () => {
+  const r = { from: '2026-07-01', to: '2029-06-30' }
+  it('counts months and places dates', () => {
+    expect(monthCount(r)).toBe(36)
+    expect(xOf(r, '2026-08-01')).toBe(64)
+    expect(xOf(r, '2026-07-16')).toBeCloseTo(15 / 31 * 64)
+  })
+  it('names quarters by financial year, like the spreadsheet', () => {
+    expect(quarters(r, 4)[0].label).toBe('Q2 FY27')
+    expect(quarters(r, 4)[1].label).toBe('Q3 FY27')
+    expect(quarters(r, 1)[0].label).toBe('Q3 2026')
+  })
+  it('writes short dates', () => expect(shortDate('2026-11-01')).toBe('01 Nov 26'))
 })
