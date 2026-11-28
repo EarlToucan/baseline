@@ -5,7 +5,9 @@ export type User = { id: number; username: string; name: string; email: string; 
 export type Profile = {
   id: number; owner: User; name: string; is_default: boolean; colours: Record<string, string>
   moving_glass: boolean; filters: Record<string, string>; my_access: 'owner' | 'edit' | 'use'
+  shared_with_everyone: boolean; shares: { id: number; user: number; can_edit: boolean }[]
 }
+export type Person = { id: number; username: string; name: string }
 export type Product = {
   id: number; code: string; name: string; description: string; gantt_from: string | null; gantt_to: string | null
   sort_order: number; archived: boolean
