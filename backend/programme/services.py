@@ -60,14 +60,13 @@ def _blank(v):
     return "" if v is None else v
 
 
-def export_rows(filters=None):
-    """The Figma Export sheet: every activity that passes the Export Filters."""
+def _export(filters=None):
+    """Every activity that passes the Export Filters, with its Figma Export row."""
     f = {**DEFAULT_FILTERS, **(filters or {})}
     s = AppSettings.get()
     today, colours = s.today(), s.all_colours()
     frm, to = _as_date(f["from"]), _as_date(f["to"])
-    out = []
-    for a in activities():
+    for a in activities().prefetch_related("predecessor_links"):
         r = row(a, s, today, colours)
         keep = (
             a.name
@@ -81,8 +80,17 @@ def export_rows(filters=None):
             and (to is None or (a.start is not None and a.start <= to))
         )
         if keep:
-            out.append({k: r[k] for k in CSV_COLUMNS})
-    return out
+            yield a, r
+
+
+def export_rows(filters=None):
+    """The Figma Export sheet: every activity that passes the Export Filters."""
+    return [{k: r[k] for k in CSV_COLUMNS} for _, r in _export(filters)]
+
+
+def export_activities(filters=None):
+    """The same activities as the CSV, for the MS Project and P6 files."""
+    return [a for a, _ in _export(filters)]
 
 
 def export_csv(filters=None) -> str:

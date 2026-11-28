@@ -24,8 +24,10 @@ const CSV_COLUMNS = [
   'duration_weeks', 'status_colour',
 ]
 
-// The formats the page can download. MS Project and P6 arrive with the XML export.
-export const FORMATS = { csv: 'CSV for Figma' } as const
+// The formats the page can download: the Figma CSV, or the same activities as a file
+// MS Project or Primavera P6 can import (to hand a draft programme to a planner).
+export const FORMATS = { csv: 'CSV for Figma', msp: 'MS Project XML', p6: 'Primavera P6 XML' } as const
+const SHORT: Record<Format, string> = { csv: 'CSV', msp: 'MS Project', p6: 'P6' }
 export type Format = keyof typeof FORMATS
 
 type Key = 'include' | 'product' | 'workstream' | 'status' | 'type' | 'flag'
@@ -41,7 +43,7 @@ const FIXED: Partial<Record<Key, string[]>> = {
 
 type Args = { on: boolean; tick: number; profile: Profile | null; format: Format; setFormat: (f: Format) => void }
 
-export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: ReactNode } {
+export function useExport({ on, tick, profile, format, setFormat }: Args): { bar: ReactNode; body: ReactNode } {
   const [products, setProducts] = useState<string[]>([])
   const [workstreams, setWorkstreams] = useState<string[]>([])
   const [rows, setRows] = useState<Record<string, string | number>[] | null>(null)
@@ -57,6 +59,14 @@ export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: 
   useEffect(() => {
     if (on) api<Record<string, string | number>[]>(`export/?${q}`).then(setRows).catch(() => {})
   }, [on, q, tick])
+  // The XML preview, for MS Project and P6.
+  const [xml, setXml] = useState<{ key: string; text: string } | null>(null)
+  const xmlKey = format === 'csv' ? '' : `${format}|${q}|${tick}`
+  useEffect(() => {
+    if (!on || !xmlKey) return
+    fetch(`/api/export.xml?kind=${format}&preview=1&${q}`, { credentials: 'same-origin' }).then((r) => r.text()).then((text) => setXml({ key: xmlKey, text })).catch(() => {})
+  }, [on, xmlKey, format, q])
+  const href = format === 'csv' ? `/api/export.csv?${q}` : `/api/export.xml?kind=${format}&${q}`
 
   const pick = (k: Key, v: string) => {
     const next = { ...picked, [k]: v }
@@ -69,6 +79,11 @@ export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: 
 
   const bar = (
     <Box sx={{ flex: { xs: '1 1 100%', md: '1 1 auto' }, display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: 3, rowGap: 1.5, pb: 1.75 }}>
+      <Box role="radiogroup" aria-label="Format" sx={{ display: 'flex' }}>
+        {(Object.keys(FORMATS) as Format[]).map((k) => (
+          <Button key={k} role="radio" aria-checked={format === k} variant={format === k ? 'contained' : 'outlined'} onClick={() => setFormat(k)} sx={{ '& + &': { ml: '-1px' } }}>{SHORT[k]}</Button>
+        ))}
+      </Box>
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 0.75 }}>
         {(Object.keys(DEFAULTS) as Key[]).map((k) => <FilterButton key={k} label={k === 'include' ? (f[k] === 'All items' ? 'All items' : 'Roadmap only') : `${LABEL[k]}: ${f[k]}`} on={k === 'include' ? f[k] !== 'All items' : f[k] !== DEFAULTS[k]} value={f[k]} options={options(k)} onPick={(v) => pick(k, v)} />)}
         {Object.keys(DEFAULTS).some((k) => f[k as Key] !== DEFAULTS[k as Key]) && (
@@ -76,8 +91,8 @@ export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: 
         )}
       </Stack>
       <Stack direction="row" sx={{ ml: { md: 'auto' }, alignItems: 'center', gap: 2 }}>
-        <Typography variant="mono" sx={{ fontSize: 12 }}>{n} {n === 1 ? 'row' : 'rows'} · {CSV_COLUMNS.length} columns</Typography>
-        <Button variant="contained" component="a" href={`/api/export.csv?${q}`} download>Download CSV</Button>
+        <Typography variant="mono" sx={{ fontSize: 12 }}>{n} {n === 1 ? 'activity' : 'activities'}{format === 'csv' ? ` · ${CSV_COLUMNS.length} columns` : ''}</Typography>
+        <Button variant="contained" component="a" href={href} download>Download {SHORT[format]}{format === 'csv' ? '' : ' XML'}</Button>
       </Stack>
     </Box>
   )
@@ -88,7 +103,20 @@ export function useExport({ on, tick, profile }: Args): { bar: ReactNode; body: 
   }
 
   const mono = { fontFamily: fonts.mono, fontSize: 12 }
-  const body = rows === null ? null : (
+  const xmlBody = format !== 'csv' && (
+    <Box sx={{ overflow: 'auto', height: '100%' }}>
+      <Typography sx={{ px: 4, pt: 2, pb: 1, fontSize: 13, color: 'text.secondary', maxWidth: '90ch' }}>
+        {format === 'msp'
+          ? 'Open the downloaded file in MS Project (File > Open, then pick the .xml). Each product becomes a summary task with its activities, dates, % complete, baseline finish and links.'
+          : 'Import the downloaded file in Primavera P6 (File > Import > Primavera PM XML). Each product becomes a WBS node with its activities, dates, % complete, baseline finish and links.'}
+      </Typography>
+      <Box component="pre" sx={{ m: 0, px: 4, pb: 3, fontFamily: fonts.mono, fontSize: 12, lineHeight: 1.6, color: 'text.secondary', borderTop: 1, borderColor: 'divider', pt: 2 }}>
+        {xml?.key === xmlKey ? xml.text.split('\n').slice(0, 400).join('\n') : 'Loading…'}
+      </Box>
+    </Box>
+  )
+
+  const body = rows === null ? null : xmlBody || (
     <Box sx={{ overflow: 'auto', height: '100%' }}>
       <Table stickyHeader size="small" aria-label="CSV preview" sx={{ '& td, & th': mono }}>
         <TableHead>
