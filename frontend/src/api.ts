@@ -16,7 +16,7 @@ export type Workstream = { id: number; name: string; sort_order: number }
 export type Activity = {
   id: number; product: number; workstream: number | null; workstream_name: string; code: string; name: string
   owner: string; type: string; status: string; start: string | null; end: string | null; baseline_end: string | null
-  on_roadmap: boolean; comments: string; sort_order: number; version: number; variance_days: number | null; flag: string
+  percent_complete: number | null; on_roadmap: boolean; comments: string; sort_order: number; version: number; variance_days: number | null; flag: string
 }
 export type ProgrammeRow = {
   product_id: number; code: string; product: string; workstream: string; activities: number; done: number

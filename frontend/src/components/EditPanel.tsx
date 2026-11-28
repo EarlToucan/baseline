@@ -7,6 +7,7 @@ import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import MenuItem from '@mui/material/MenuItem'
+import Slider from '@mui/material/Slider'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
@@ -14,7 +15,7 @@ import type { Activity, Workstream } from '../api'
 import { flag, varianceDays } from '../rules'
 import FlagChip from './FlagChip'
 
-export type Draft = Pick<Activity, 'workstream' | 'name' | 'owner' | 'type' | 'status' | 'start' | 'end' | 'baseline_end' | 'on_roadmap' | 'comments'>
+export type Draft = Pick<Activity, 'workstream' | 'name' | 'owner' | 'type' | 'status' | 'start' | 'end' | 'baseline_end' | 'percent_complete' | 'on_roadmap' | 'comments'>
 
 type Props = {
   title: string; draft: Draft; workstreams: Workstream[]; today: string; busy: boolean; dirty: boolean
@@ -68,6 +69,17 @@ export default function EditPanel(p: Props) {
         <TextField {...field} type="date" label="End" value={d.end ?? ''} onChange={(e) => p.onChange({ end: date(e.target.value) })} />
       </Stack>
       <TextField {...field} type="date" label="Baseline end" value={d.baseline_end ?? ''} onChange={(e) => p.onChange({ baseline_end: date(e.target.value) })} />
+      {d.type !== 'Milestone' && (
+        <Box>
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 2 }}>
+            <Slider aria-label="Percent complete" value={d.percent_complete ?? 0} step={5} min={0} max={100}
+              onChange={(_, v) => p.onChange({ percent_complete: v as number })} sx={{ flex: 1 }} />
+            <TextField {...field} fullWidth={false} type="number" label="% complete" value={d.percent_complete ?? ''}
+              onChange={(e) => p.onChange({ percent_complete: e.target.value === '' ? null : Math.max(0, Math.min(100, Math.round(Number(e.target.value)))) })}
+              slotProps={{ ...field.slotProps, htmlInput: { min: 0, max: 100, step: 1 } }} sx={{ width: 104 }} />
+          </Stack>
+        </Box>
+      )}
       <FormControlLabel control={<Checkbox checked={d.on_roadmap} onChange={(e) => p.onChange({ on_roadmap: e.target.checked })} />} label="On roadmap" />
       <TextField {...field} multiline minRows={3} label="Comments" value={d.comments} onChange={(e) => p.onChange({ comments: e.target.value })} />
 
