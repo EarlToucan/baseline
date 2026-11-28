@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import F
 
 from . import live, rules
-from .models import Activity, ActivityHistory, AppSettings, Product
+from .models import Activity, ActivityHistory, ActivityLink, AppSettings, Product
 
 # The Figma Export sheet's columns. Do not change: the CSV must match exactly.
 CSV_COLUMNS = [
@@ -145,6 +145,55 @@ def save_activity(activity: Activity, data: dict, user, expected_version=None):
         ActivityHistory.objects.create(activity=activity, changed_by=user, changes=changes)
     transaction.on_commit(lambda: live.activity_changed(activity, "created" if is_new else "updated"))
     return activity
+
+
+class LinkProblem(Exception):
+    """A link that can't be saved, in words a person can act on."""
+
+
+@transaction.atomic
+def save_link(link: ActivityLink, data: dict, user):
+    """Create or change a link: no loops, history on the successor, tells open pages."""
+    old = link.label() if link.pk else None
+    for k, v in data.items():
+        setattr(link, k, v)
+    if link.predecessor_id == link.successor_id:
+        raise LinkProblem("An activity can't wait on itself.")
+    clash = ActivityLink.objects.filter(predecessor=link.predecessor, successor=link.successor).exclude(pk=link.pk)
+    if clash.exists():
+        raise LinkProblem(f"{link.successor.code} already waits on {link.predecessor.code}.")
+    if _reaches(link.successor_id, link.predecessor_id, skip=link.pk):
+        raise LinkProblem(f"That would make a loop: {link.predecessor.code} already waits on {link.successor.code}.")
+    link.save()
+    _link_changed(link.successor, old, link.label(), user)
+    return link
+
+
+@transaction.atomic
+def delete_link(link: ActivityLink, user):
+    successor, old = link.successor, link.label()
+    link.delete()
+    _link_changed(successor, old, None, user)
+
+
+def _reaches(start_id, target_id, skip=None):
+    """Can you walk from start to target by following successor links?"""
+    seen, todo = set(), [start_id]
+    while todo:
+        at = todo.pop()
+        if at == target_id:
+            return True
+        if at in seen:
+            continue
+        seen.add(at)
+        todo += ActivityLink.objects.filter(predecessor_id=at).exclude(pk=skip).values_list("successor_id", flat=True)
+    return False
+
+
+def _link_changed(successor, old, new, user):
+    if old != new:
+        ActivityHistory.objects.create(activity=successor, changed_by=user, changes={"link": [old, new]})
+    transaction.on_commit(lambda: live.activity_changed(successor, "updated"))
 
 
 def _json(v):

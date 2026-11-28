@@ -17,7 +17,10 @@ export type Activity = {
   id: number; product: number; workstream: number | null; workstream_name: string; code: string; name: string
   owner: string; type: string; status: string; start: string | null; end: string | null; baseline_end: string | null
   percent_complete: number | null; on_roadmap: boolean; comments: string; sort_order: number; version: number; variance_days: number | null; flag: string
+  predecessors: { link: number; id: number; code: string; type: LinkType; lag_days: number }[]
 }
+export type LinkType = 'FS' | 'SS' | 'FF' | 'SF'
+export type Link = { id: number; predecessor: number; predecessor_code: string; successor: number; successor_code: string; type: LinkType; lag_days: number }
 export type ProgrammeRow = {
   product_id: number; code: string; product: string; workstream: string; activities: number; done: number
   start: string | null; end: string | null; status: string; baseline_end: string | null

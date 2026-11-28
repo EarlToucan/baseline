@@ -9,8 +9,8 @@ from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
 from . import live, services
-from .models import Activity, AppSettings, Feedback, Product, Profile, ProfileShare, User, Workstream
-from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer,
+from .models import Activity, ActivityLink, AppSettings, Feedback, Product, Profile, ProfileShare, User, Workstream
+from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer, LinkSerializer,
                           FeedbackSerializer, ProductSerializer, ProfileSerializer,
                           ProfileShareSerializer, UserSerializer, WorkstreamSerializer)
 
@@ -105,11 +105,47 @@ class WorkstreamViewSet(viewsets.ModelViewSet):
     queryset = Workstream.objects.all()
 
 
+class LinkViewSet(viewsets.ModelViewSet):
+    """Links between activities. ?product=1 gives every link touching that product."""
+
+    serializer_class = LinkSerializer
+
+    def get_queryset(self):
+        qs = ActivityLink.objects.select_related("predecessor", "successor")
+        if p := self.request.query_params.get("product"):
+            qs = qs.filter(Q(predecessor__product_id=p) | Q(successor__product_id=p))
+        if a := self.request.query_params.get("activity"):
+            qs = qs.filter(Q(predecessor_id=a) | Q(successor_id=a))
+        return qs.order_by("successor__code", "predecessor__code")
+
+    def _save(self, serializer, link):
+        serializer.is_valid(raise_exception=True)
+        try:
+            link = services.save_link(link, serializer.validated_data, self.request.user)
+        except services.LinkProblem as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(LinkSerializer(link).data)
+
+    def create(self, request, *args, **kwargs):
+        r = self._save(self.get_serializer(data=request.data), ActivityLink())
+        if r.status_code == 200:
+            r.status_code = 201
+        return r
+
+    def update(self, request, *args, **kwargs):
+        link = self.get_object()
+        return self._save(self.get_serializer(link, data=request.data, partial=kwargs.get("partial", False)), link)
+
+    def destroy(self, request, *args, **kwargs):
+        services.delete_link(self.get_object(), request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class ActivityViewSet(viewsets.ModelViewSet):
     serializer_class = ActivitySerializer
 
     def get_queryset(self):
-        qs = Activity.objects.select_related("workstream")
+        qs = Activity.objects.select_related("workstream").prefetch_related("predecessor_links__predecessor")
         if p := self.request.query_params.get("product"):
             qs = qs.filter(product_id=p)
         return qs
