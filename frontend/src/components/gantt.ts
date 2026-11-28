@@ -61,3 +61,78 @@ export function dayMonth(iso: string | null): string {
 export function monthYear(ym: string): string {
   return `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`
 }
+
+// ---- The sideways-scrolling Gantt (Concept 27): every month is the same width. ----
+
+export const MONTH_PX = 64
+
+function ym(iso: string): [number, number] {
+  const [y, m] = iso.split('-').map(Number)
+  return [y, m]
+}
+
+/** How many whole months the range covers. */
+export function monthCount(r: Range): number {
+  const [y0, m0] = ym(r.from), [y1, m1] = ym(r.to)
+  return (y1 - y0) * 12 + (m1 - m0) + 1
+}
+
+/** Pixels from the start of the range to the start of `iso`. */
+export function xOf(r: Range, iso: string): number {
+  const [y0, m0] = ym(r.from)
+  const [y, m, d] = iso.split('-').map(Number)
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return ((y - y0) * 12 + (m - m0) + (d - 1) / dim) * MONTH_PX
+}
+
+/** Pixels to the end of `iso` (the start of the next day). */
+export function xEnd(r: Range, iso: string): number {
+  return xOf(r, new Date(utc(iso) + DAY).toISOString().slice(0, 10))
+}
+
+type Band = { label: string; left: number; width: number; alt: boolean }
+
+/** The quarters across the top, following the financial year: "Q3 FY27", or "Q3 2026" when it starts in January. */
+export function quarters(r: Range, fyStart: number): Band[] {
+  const out: Band[] = []
+  let [y, m] = ym(r.from)
+  const n = monthCount(r)
+  for (let i = 0; i < n; i++) {
+    const q = Math.floor(((m - fyStart + 12) % 12) / 3) + 1
+    const label = fyStart === 1 ? `Q${q} ${y}` : `Q${q} FY${String(y + (m >= fyStart ? 1 : 0)).slice(-2)}`
+    const last = out[out.length - 1]
+    if (last && last.label === label) last.width += MONTH_PX
+    else out.push({ label, left: i * MONTH_PX, width: MONTH_PX, alt: last ? !last.alt : q % 2 === 0 })
+    if (m === 12) { y++; m = 1 } else m++
+  }
+  return out
+}
+
+/** The calendar years across the top. */
+export function years(r: Range): Band[] {
+  const out: Band[] = []
+  let [y, m] = ym(r.from)
+  const n = monthCount(r)
+  for (let i = 0; i < n; i++) {
+    const last = out[out.length - 1]
+    if (last && last.label === String(y)) last.width += MONTH_PX
+    else out.push({ label: String(y), left: i * MONTH_PX, width: MONTH_PX, alt: last ? !last.alt : false })
+    if (m === 12) { y++; m = 1 } else m++
+  }
+  return out
+}
+
+/** The month names across the top. */
+export function monthBands(r: Range): Band[] {
+  let [, m] = ym(r.from)
+  return Array.from({ length: monthCount(r) }, (_, i) => {
+    const b = { label: MONTHS[m - 1], left: i * MONTH_PX, width: MONTH_PX, alt: false }
+    m = m === 12 ? 1 : m + 1
+    return b
+  })
+}
+
+/** "01 Nov 26" */
+export function shortDate(iso: string | null): string {
+  return iso ? `${iso.slice(8, 10)} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(2, 4)}` : ''
+}
