@@ -58,6 +58,16 @@ def test_edit_records_who_changed_what(james, product):
     assert h.changes == {"end": ["2026-12-11", "2026-12-18"]} and h.changed_by == james
 
 
+def test_percent_complete_is_saved_with_history_and_kept_to_0_to_100(james, product):
+    a = product.activities.get()
+    c = client_for(james)
+    r = c.patch(f"/api/activities/{a.pk}/", {"percent_complete": 40, "version": 1}, format="json")
+    assert r.status_code == 200 and r.data["percent_complete"] == 40
+    assert ActivityHistory.objects.get(activity=a).changes == {"percent_complete": [None, 40]}
+    assert c.patch(f"/api/activities/{a.pk}/", {"percent_complete": 101, "version": 2},
+                   format="json").status_code == 400
+
+
 def test_two_people_editing_at_once_cannot_overwrite_each_other(james, sam, product):
     a = product.activities.get()
     assert client_for(james).patch(f"/api/activities/{a.pk}/", {"owner": "JM", "version": 1},
