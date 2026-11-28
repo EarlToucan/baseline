@@ -14,21 +14,17 @@ import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
 import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
-import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { api, type AppSettings, type ProgrammeRow } from '../api'
-import { monthRange, monthYear } from '../components/gantt'
+import { monthRange } from '../components/gantt'
+import RangeButton from '../components/RangeButton'
+import { useMenu } from '../components/useMenu'
 import { RollupCard, RollupTable } from '../components/Rollup'
 
 const ROADMAP = 'Roadmap items only', ALL_ITEMS = 'All items'
 const WARN = ['Behind baseline', 'Overdue']
 
 type Filters = { roadmap: boolean; products: string[]; workstream: string; from: string; to: string }
-
-function useMenu() {
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  return { el, open: (e: { currentTarget: HTMLElement }) => setEl(e.currentTarget), close: () => setEl(null) }
-}
 
 export function usePortfolio({ on, tick, onOpen }: { on: boolean; tick: number; onOpen: (productId: number) => void }): { bar: ReactNode; body: ReactNode } {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -52,7 +48,7 @@ export function usePortfolio({ on, tick, onOpen }: { on: boolean; tick: number; 
   const workstreams = [...new Set(all.map((r) => r.workstream))].sort()
   const shown = all.filter((r) => (!f.products.length || f.products.includes(r.code)) && (!f.workstream || r.workstream === f.workstream))
 
-  const productMenu = useMenu(), wsMenu = useMenu(), rangeMenu = useMenu()
+  const productMenu = useMenu(), wsMenu = useMenu()
   const productLabel = !f.products.length ? `All ${products.length}`
     : f.products.length === 1 ? products.find(([c]) => c === f.products[0])?.[1] ?? '1' : `${f.products.length} of ${products.length}`
 
@@ -75,9 +71,7 @@ export function usePortfolio({ on, tick, onOpen }: { on: boolean; tick: number; 
         <Button variant={f.roadmap ? 'contained' : 'outlined'} aria-pressed={f.roadmap} onClick={() => set({ roadmap: !f.roadmap })}>Roadmap only</Button>
         <Button aria-haspopup="menu" onClick={productMenu.open}>Product: {productLabel}</Button>
         <Button aria-haspopup="menu" onClick={wsMenu.open}>Workstream: {f.workstream || 'All'}</Button>
-        <Button aria-haspopup="dialog" onClick={rangeMenu.open} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
-          {from && to ? `${monthYear(from)} to ${monthYear(to)}` : 'Gantt range'}
-        </Button>
+        <RangeButton from={from} to={to} onChange={set} onReset={() => set({ from: '', to: '' })} />
         <Button component="a" href={`/api/export.csv?${q}`} download>Export CSV</Button>
       </Stack>
       <Stack direction="row" useFlexGap sx={{ ml: { md: 'auto' }, flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5 }}>
@@ -105,14 +99,6 @@ export function usePortfolio({ on, tick, onOpen }: { on: boolean; tick: number; 
         {['', ...workstreams].map((w) => (
           <MenuItem key={w} dense selected={f.workstream === w} onClick={() => { set({ workstream: w }); wsMenu.close() }}>{w || 'All workstreams'}</MenuItem>
         ))}
-      </Menu>
-      <Menu anchorEl={rangeMenu.el} open={!!rangeMenu.el} onClose={rangeMenu.close}>
-        <Stack spacing={1.5} sx={{ p: 2, width: 220 }}>
-          <Typography variant="mono" color="text.secondary">Gantt range</Typography>
-          <TextField size="small" type="month" label="From" value={from} onChange={(e) => set({ from: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-          <TextField size="small" type="month" label="To" value={to} onChange={(e) => set({ to: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
-          <Button onClick={() => { set({ from: '', to: '' }); rangeMenu.close() }}>Back to the default</Button>
-        </Stack>
       </Menu>
     </Box>
   )
