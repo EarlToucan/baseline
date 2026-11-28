@@ -4,7 +4,7 @@ from django.contrib.auth.admin import UserAdmin
 from . import models
 
 admin.site.register(models.User, UserAdmin)
-admin.site.register([models.AppSettings, models.Workstream, models.Feedback, models.ProfileShare])
+admin.site.register([models.AppSettings, models.Workstream, models.Feedback, models.ProfileShare, models.ActivityLink])
 
 
 @admin.register(models.Product)
