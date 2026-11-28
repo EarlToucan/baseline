@@ -8,7 +8,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 
-from . import live, services
+from . import live, schedule_xml, services
 from .models import Activity, ActivityLink, AppSettings, Feedback, Product, Profile, ProfileShare, User, Workstream
 from .serializers import (ActivityHistorySerializer, ActivitySerializer, AppSettingsSerializer, LinkSerializer,
                           FeedbackSerializer, ProductSerializer, ProfileSerializer,
@@ -272,4 +272,21 @@ def export_preview(request):
 def export_csv(request):
     resp = HttpResponse(services.export_csv(_filters(request)), content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = 'attachment; filename="baseline-figma-export.csv"'
+    return resp
+
+
+XML_FORMATS = {"msp": ("ms_project", "baseline-ms-project.xml"), "p6": ("primavera", "baseline-p6.xml")}
+
+
+@api_view(["GET"])
+def export_xml(request):
+    """?kind=msp (MS Project XML) or p6 (Primavera P6 XML), with the same filters as the CSV.
+    Add preview=1 to show it in the page instead of downloading."""
+    fn, name = XML_FORMATS.get(request.query_params.get("kind", ""), (None, None))
+    if not fn:
+        return Response({"detail": "Kind is msp or p6."}, status=status.HTTP_400_BAD_REQUEST)
+    acts = services.export_activities(_filters(request))
+    resp = HttpResponse(getattr(schedule_xml, fn)(acts), content_type="application/xml; charset=utf-8")
+    if request.query_params.get("preview") != "1":
+        resp["Content-Disposition"] = f'attachment; filename="{name}"'
     return resp
