@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
-import { brand } from '../theme'
+import { useTheme } from '@mui/material/styles'
 import { GLASS_RAMP, wallBands } from './wallGeometry'
 
 const FLOW = 160 // how far, in pixels, the dents can drift after the mouse
@@ -52,14 +52,14 @@ void main() {
   gl_FragColor = vec4(mix(col, vec3(1.0), sheen), 1.0);
 }`
 
-function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number) {
+function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, bg: string, colours: string[]) {
   canvas.width = Math.round(W * dpr)
   canvas.height = Math.round(H * dpr)
   const g = canvas.getContext('2d')!
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.fillStyle = brand.wallNavy
+  g.fillStyle = bg
   g.fillRect(0, 0, W, H)
-  for (const b of wallBands(W, H)) {
+  for (const b of wallBands(W, H, colours)) {
     g.strokeStyle = b.colour
     g.lineWidth = b.width
     g.lineCap = 'butt'
@@ -68,13 +68,17 @@ function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number)
 }
 
 export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
+  const { palette } = useTheme()
+  const bg = palette.wall.main
+  const colours = [palette.page.portfolio.main, palette.page.product.main, palette.primary.main, palette.status.completed, palette.status.milestone]
+  const key = colours.join()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const el = box.current!, out = canvas.current!
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const gl = glass ? out.getContext('webgl', { antialias: false, preserveDrawingBuffer: false }) : null
+    const gl = glass ? out.getContext('webgl', { antialias: false, preserveDrawingBuffer: true }) : null
     const picture = document.createElement('canvas')
     const water = { x: 0, y: 0, tx: 0, ty: 0, over: false, t0: 0, raf: 0 }
     let W = 0, H = 0, dpr = 1
@@ -126,13 +130,13 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
       dpr = Math.min(2, window.devicePixelRatio || 1)
       if (!W || !H) return
       if (gl) {
-        drawBands(picture, W, H, dpr)
+        drawBands(picture, W, H, dpr, bg, key.split(','))
         out.width = picture.width
         out.height = picture.height
         upload()
         draw()
       } else {
-        drawBands(out, W, H, dpr)
+        drawBands(out, W, H, dpr, bg, key.split(','))
       }
     }
 
@@ -167,10 +171,10 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
       el.removeEventListener('pointerleave', leave)
       cancelAnimationFrame(water.raf)
     }
-  }, [glass])
+  }, [glass, bg, key])
 
   return (
-    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', bgcolor: brand.wallNavy }}>
+    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', bgcolor: 'wall.main' }}>
       <Box component="canvas" ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
     </Box>
   )

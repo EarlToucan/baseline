@@ -1,7 +1,7 @@
 {
   "name": "baseline",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/inter-tight": "^5.3.0",
     "@mui/material": "^9.6.0",
+    "html-to-image": "^1.11.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
