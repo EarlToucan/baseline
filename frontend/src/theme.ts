@@ -22,7 +22,8 @@ export const brand = {
 // Sizes the layout depends on.
 export const sizes = {
   bar: 52, // top bar height
-  line: 34, // where the logo line runs, from the top of the bar
+  line: 34, // where the logo line runs on the home page, from the top of the bar
+  lineLifted: 40, // where it runs on every other page, with BASELINE standing above it
   strip: 11, // a thin carousel tab: a quarter of the bar
 }
 

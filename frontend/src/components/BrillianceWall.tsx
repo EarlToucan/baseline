@@ -1,4 +1,7 @@
-// The brilliance wall on the home page, under hammered glass that moves like water.
+// The brilliance wall on the home page, under glass with a "tremor": the bands are solid
+// and straight on the left (near dates are certain) and wobble more and more to the right,
+// like a line drawn with a shaking hand (the future is uncertain). The glass only bends
+// the colours behind it: no white sheen or fog (James, 28 and 29 Nov).
 //
 // The bands are drawn once into a picture; a small WebGL shader on the graphics card then
 // bends that picture through the glass. Following the agreed rules, it only animates while
@@ -9,6 +12,7 @@
 import { useEffect, useRef } from 'react'
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
+import { sizes } from '../theme'
 import { GLASS_RAMP, wallBands } from './wallGeometry'
 
 const FLOW = 160 // how far, in pixels, the dents can drift after the mouse
@@ -30,9 +34,6 @@ float noise(vec2 p) {
   vec2 u = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y) * 2.0 - 1.0;
 }
-// Turbulence, as in the SVG version the design was agreed with: two octaves of |noise|.
-float turb(vec2 p) { return (abs(noise(p)) + 0.5 * abs(noise(p * 2.0 + 17.0))) / 1.5; }
-
 float strength(float x) {
   for (int i = 1; i < ${GLASS_RAMP.length}; i++) {
     float x0 = ramp[(i - 1) * 2], v0 = ramp[(i - 1) * 2 + 1], x1 = ramp[i * 2], v1 = ramp[i * 2 + 1];
@@ -41,15 +42,18 @@ float strength(float x) {
   return 1.0;
 }
 
+vec3 at(vec2 p) { return texture2D(bands, clamp(p / size, 0.0, 1.0)).rgb; }
+
+// Only the colours behind are bent: no sheen, no white, no fog. The bend is zero on the
+// left (s = 0: certain) and grows towards the right edge (s = 1: least certain).
 void main() {
   vec2 px = vec2(gl_FragCoord.x, size.y * dpr - gl_FragCoord.y) / dpr; // CSS pixels, top left origin
   float s = strength(px.x / size.x);
   vec2 q = (px - offset) * freq;
-  vec2 dent = vec2(turb(q), turb(q + vec2(41.3, 7.9)));
-  vec2 bent = px + scale * s * (dent - 0.3);
-  vec3 col = texture2D(bands, clamp(bent / size, 0.0, 1.0)).rgb;
-  float sheen = clamp(0.28 * (dent.x + dent.y) - 0.12, 0.0, 1.0) * s;
-  gl_FragColor = vec4(mix(col, vec3(1.0), sheen), 1.0);
+  // Tremor (chosen 29 Nov): mostly up and down, like a line drawn with a shaking hand.
+  float w = sin(px.x * freq * 0.9 + 3.0 * noise(q * 0.35)) + 0.6 * sin(px.x * freq * 2.7 + 1.3 + 2.0 * noise(q * 0.8 + 3.0));
+  vec3 col = at(px + vec2(scale * s * 0.15 * noise(q * 0.5), scale * s * s * 0.75 * w));
+  gl_FragColor = vec4(col, 1.0);
 }`
 
 function drawBands(canvas: HTMLCanvasElement, W: number, H: number, dpr: number, bg: string, colours: string[]) {
@@ -174,7 +178,8 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
   }, [glass, bg, key])
 
   return (
-    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, overflow: 'hidden', bgcolor: 'wall.main' }}>
+    // The wall starts under the top bar, at its line: the bar is see-through below the line on home.
+    <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, mt: `${sizes.line - sizes.bar}px`, overflow: 'hidden', bgcolor: 'wall.main' }}>
       <Box component="canvas" ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
     </Box>
   )
