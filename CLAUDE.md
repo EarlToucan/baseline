@@ -98,4 +98,6 @@ Frontend, from `frontend/` (needs the backend running):
 - Export offers three formats: the Figma CSV (unchanged), MS Project XML and Primavera P6 XML, all with the same filters. The XML files are one-off handovers to a planner, not kept in sync. (28 Nov)
 - Feedback rounds go through the review board (https://claude.ai/artifact/Hs8uwDPMSvEy68yrKcZFzX) or the wireframes page: James pins comments, each round republishes fresh screens. (28 Nov)
 - The landing-page wall visual (the moving glass) is parked: work on it last, after the platform screens. (28 Nov)
+- The home wall glass is "Tremor" (29 Nov): solid and straight on the left (certain), wobbling more and more to the right (uncertain), like a line drawn with a shaking hand. Refraction of the colours only, no fog.
+- Rows in Products are deleted by right-clicking the row and choosing Delete row; a second click confirms, and there's no undo (29 Nov).
 - Critical-path hover is built in the browser (fast for thousands of rows); don't move it to the server without a reason. (28 Nov)
