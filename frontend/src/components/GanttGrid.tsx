@@ -24,6 +24,7 @@ export type GridRow = {
   cells?: ReactNode[] // one per column
   timeline?: ReactNode // bars, positioned in pixels from the start of the range
   onClick?: () => void
+  onContextMenu?: (e: React.MouseEvent) => void // right-click (Products: the row menu)
   dim?: boolean // faded (used while hovering a bar to show what it depends on)
   seam?: ReactNode // drawn on the line under the row, across the table part (Products: add a row here)
   ghost?: boolean // a blank row that will be added when you let go (Products: dragging the plus down)
@@ -122,7 +123,7 @@ export default function GanttGrid({ cols, rows, range, fy, today, label }: { col
               ))}
             </Box>
           ) : (
-            <Box key={r.key} role="row" className={r.className} onClick={r.onClick}
+            <Box key={r.key} role="row" className={r.className} onClick={r.onClick} onContextMenu={r.onContextMenu}
               sx={{ display: 'flex', height: ROW_H, position: 'relative', cursor: r.onClick ? 'pointer' : 'default', bgcolor: bg, boxShadow: `inset 0 -1px ${faint}`,
                 '&:hover': { bgcolor: 'surface.base', zIndex: 3 }, '&:focus-within': { zIndex: 3 } }}>
               {cols.map((c, i) => (
