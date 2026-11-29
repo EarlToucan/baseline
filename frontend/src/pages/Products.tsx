@@ -1,7 +1,8 @@
 // The Products page: one product sheet (P1 to P20) as a page, edited right in the
 // table (Concept 27; the side panel is gone). The bar holds the product name (click
 // "Products / Portfolio / P1" to switch, add, rename, move or remove products), the
-// Gantt range, a workstream filter, the Details fold and Add activity.
+// Gantt range, a workstream filter, Columns (show or hide each column), Clear filters
+// and sort (when any are set) and Add activity. Column headings sort and filter.
 // Products in a portfolio shared with you to view only show without editing.
 // The page says "Projects" instead when Settings is set to call them that.
 //
@@ -23,7 +24,9 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { api, apiAll, ApiError, type Activity, type AppSettings, type Portfolio, type Product, type Workstream } from '../api'
 import { ActivityGrid } from '../components/ActivityGrid'
-import { FIELDS, type Change } from '../components/fields'
+import { type Change } from '../components/fields'
+import Checkbox from '@mui/material/Checkbox'
+import { arrange, COLUMNS, DETAIL_KEYS, type View } from '../components/columns'
 import { ActivityCards } from '../components/ActivityTable'
 import { monthRange } from '../components/gantt'
 import RangeButton from '../components/RangeButton'
@@ -40,7 +43,16 @@ function problem(e: unknown): string {
   return e.message
 }
 
-const DETAILS_KEY = 'baseline.details'
+const DETAILS_KEY = 'baseline.details' // the old Details fold: 'off' meant only ID, Activity and Flag
+const HIDDEN_KEY = 'baseline.hiddenColumns'
+
+function savedHidden(): string[] {
+  try {
+    const s = localStorage.getItem(HIDDEN_KEY)
+    if (s) return JSON.parse(s) as string[]
+    return localStorage.getItem(DETAILS_KEY) === 'off' ? DETAIL_KEYS : []
+  } catch { return [] }
+}
 
 export function useProducts({ on, tick, productId, setProductId, W }: Args): { heading: ReactNode; bar: ReactNode; body: ReactNode } {
   const phone = useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -51,7 +63,9 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
   const [rows, setRows] = useState<Activity[] | null>(null)
   const [ws, setWs] = useState('')
   const [range, setRange] = useState({ from: '', to: '' })
-  const [details, setDetails] = useState(() => { try { return localStorage.getItem(DETAILS_KEY) !== 'off' } catch { return true } })
+  const [view, setViewState] = useState<View>(() => ({ hidden: savedHidden(), sort: null, filters: {} }))
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(v.hidden)) } catch { /* private window */ } }
+  const colMenu = useMenu()
   const [fresh, setFresh] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [reload, setReload] = useState(0)
@@ -120,7 +134,7 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
 
   // A block copied from Excel: fills down (and across) from the cell it was pasted into.
   const paste = async (a: Activity, key: string, text: string) => {
-    const shown = FIELDS.filter((f) => details || !f.detail)
+    const shown = COLUMNS.filter((c) => c.field && !view.hidden.includes(c.key)).map((c) => c.field!)
     const lines = text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'))
     const order = visible
     const start = order.findIndex((r) => r.id === a.id), col = shown.findIndex((f) => f.key === key)
@@ -144,15 +158,30 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
     setNote(problems.length ? `Pasted into ${saved} ${saved === 1 ? 'row' : 'rows'}. ${problems.slice(0, 3).join(' ')}` : '')
   }
 
-  const add = async (after?: Activity) => {
-    if (productId === null) return
+  // Add a row at the end, or `count` rows straight after `after` (each after the one before).
+  // Right-click > Delete row. Links to and from it go too; the other codes stay as they are.
+  const remove = async (a: Activity) => {
     try {
-      const w = after ? undefined : workstreams.find((x) => x.name === ws)?.id
-      const a = await api<Activity>('activities/', { method: 'POST', body: { product: productId, name: 'New activity', type: 'Activity', status: 'Not started', on_roadmap: true, ...(after ? { insert_after: after.id } : { workstream: w ?? null }) } })
-      setFresh(a.id); setNote('')
-      if (after) setReload((n) => n + 1) // codes below moved down
-      else put(a)
-    } catch (e) { setNote(problem(e)) }
+      await api(`activities/${a.id}/`, { method: 'DELETE' })
+      setNote(`Deleted ${a.code} ${a.name}.`)
+    } catch (e) { setNote(`${a.code}: ${problem(e)}`) }
+    setReload((n) => n + 1)
+  }
+
+  const add = async (after?: Activity, count = 1) => {
+    if (productId === null) return
+    const w = after ? undefined : workstreams.find((x) => x.name === ws)?.id
+    let prev = after, first: Activity | null = null, made = 0
+    try {
+      for (let i = 0; i < count; i++) {
+        const a: Activity = await api<Activity>('activities/', { method: 'POST', body: { product: productId, name: 'New activity', type: 'Activity', status: 'Not started', on_roadmap: true, ...(prev ? { insert_after: prev.id } : { workstream: w ?? null }) } })
+        first ??= a; prev = a; made++
+        if (!after) put(a)
+      }
+      setNote('')
+    } catch (e) { setNote(`${made ? `Added ${made} of ${count} rows. ` : ''}${problem(e)}`) }
+    if (first) setFresh(first.id)
+    if (after) setReload((n) => n + 1) // codes below moved down
   }
 
   // Products are added, renamed and removed from the product menu.
@@ -192,8 +221,10 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
   const gantt = from && to && from <= to ? monthRange(from, to) : null
   const today = settings?.today ?? ''
   const names = [...new Set((rows ?? []).map((r) => r.workstream_name || 'No workstream'))]
-  const visible = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
-  const fold = () => { const d = !details; setDetails(d); try { localStorage.setItem(DETAILS_KEY, d ? 'on' : 'off') } catch { /* private window */ } }
+  const inWs = (rows ?? []).filter((r) => !ws || (r.workstream_name || 'No workstream') === ws)
+  const visible = arrange(inWs, view, workstreams)
+  const nFilters = Object.keys(view.filters).length
+  const toggleColumn = (key: string) => setView({ ...view, hidden: view.hidden.includes(key) ? view.hidden.filter((k) => k !== key) : [...view.hidden, key] })
 
   const byPortfolio = [...products.reduce((m, p) => m.set(p.portfolio_name, [...(m.get(p.portfolio_name) ?? []), p]), new Map<string, Product[]>())]
 
@@ -239,7 +270,22 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
     <Stack direction="row" useFlexGap sx={{ flex: '1 1 auto', justifyContent: { md: 'flex-end' }, alignItems: 'center', flexWrap: 'wrap', gap: 0.75, pb: 1.75 }}>
       <RangeButton prefix="Gantt: " from={from} to={to} onChange={(p) => setRange((r) => ({ from: p.from ?? (r.from || from), to: p.to ?? (r.to || to) }))} onReset={() => setRange({ from: '', to: '' })} />
       <Button aria-haspopup="menu" onClick={wsMenu.open}>Workstream: {ws || 'All'}</Button>
-      <Button aria-pressed={details} onClick={fold} title={details ? 'Hide the detail columns' : 'Show every column'}>Details {details ? '◂' : '▸'}</Button>
+      {(nFilters > 0 || view.sort) && (
+        <Button onClick={() => setView({ ...view, filters: {}, sort: null })} title="Show every row in saved order">
+          Clear {[nFilters && `${nFilters} ${nFilters === 1 ? 'filter' : 'filters'}`, view.sort && 'sort'].filter(Boolean).join(' and ')}
+        </Button>
+      )}
+      <Button aria-haspopup="menu" onClick={colMenu.open}>Columns{view.hidden.length ? `: ${COLUMNS.length - view.hidden.length} of ${COLUMNS.length}` : ''}</Button>
+      <Menu anchorEl={colMenu.el} open={!!colMenu.el} onClose={colMenu.close} slotProps={{ list: { dense: true } }}>
+        <MenuItem onClick={() => setView({ ...view, hidden: [] })}>Show all</MenuItem>
+        <MenuItem onClick={() => setView({ ...view, hidden: DETAIL_KEYS })}>Just ID, Activity and Flag</MenuItem>
+        <Divider />
+        {COLUMNS.map((c) => (
+          <MenuItem key={c.key} onClick={() => toggleColumn(c.key)} sx={{ py: 0 }}>
+            <Checkbox size="small" checked={!view.hidden.includes(c.key)} sx={{ p: 0.5, ml: -0.75, mr: 0.5 }} />{c.label}
+          </MenuItem>
+        ))}
+      </Menu>
       {product && !canEdit
         ? <Typography variant="mono" title={`${product.portfolio_name} is shared with you to view, not to change.`} sx={{ fontSize: 12, px: 1 }}>View only</Typography>
         : <Button variant="contained" onClick={() => add()}>Add activity</Button>}
@@ -260,10 +306,10 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
       )}
       <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
         {!visible.length
-          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>{canEdit ? 'No activities yet. Use Add activity to start.' : 'No activities yet.'}</Typography>
+          ? <Typography sx={{ p: 4, color: 'text.secondary' }}>{inWs.length ? 'No rows match the filters.' : canEdit ? 'No activities yet. Use Add activity to start.' : 'No activities yet.'}</Typography>
           : phone ? <ActivityCards rows={visible} range={gantt} today={today} selected={null} onPick={() => {}} />
-          : <ActivityGrid rows={visible} workstreams={workstreams} range={gantt} today={today} fy={settings?.fy_start_month ?? 4}
-              details={details} fresh={fresh} readOnly={!canEdit} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} problem={setNote} />}
+          : <ActivityGrid rows={visible} allRows={inWs} workstreams={workstreams} range={gantt} today={today} fy={settings?.fy_start_month ?? 4}
+              view={view} onView={setView} fresh={fresh} readOnly={!canEdit} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} onDelete={remove} problem={setNote} />}
       </Box>
     </Box>
   )
