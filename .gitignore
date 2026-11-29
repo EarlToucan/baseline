@@ -8,3 +8,4 @@ backend/staticfiles/
 node_modules/
 dist/
 .DS_Store
+/Baseline-portable.zip
