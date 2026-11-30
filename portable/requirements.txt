@@ -1,0 +1,7 @@
+# What the portable copy needs (no PostgreSQL, Redis or test tools).
+Django==5.2.*
+djangorestframework==3.*
+channels==4.*
+daphne==4.*
+openpyxl==3.1.*
+tzdata
