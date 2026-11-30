@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Baseline-for-Copilot.zip: the portable copy plus the full source code and a
-# ready-to-paste GitHub Copilot prompt, for laptops where .bat files may be blocked.
+# ready-to-paste GitHub Copilot prompt, for laptops that block .bat files (there are none in it).
 #   portable/build_copilot.sh [git-ref]
 set -euo pipefail
 REF=${1:-HEAD}
