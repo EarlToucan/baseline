@@ -8,3 +8,6 @@ backend/staticfiles/
 node_modules/
 dist/
 .DS_Store
+/data/
+/Baseline-portable.zip
+/Baseline-for-Copilot.zip
