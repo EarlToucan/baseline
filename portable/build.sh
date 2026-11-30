@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds Baseline-portable.zip: a folder that runs on Windows 10/11 (64-bit) with a
-# double-click, no install and no admin rights. Run from the repo root:
+# Builds Baseline-portable.zip: a folder that runs on Windows 10/11 (64-bit) with no
+# install and no admin rights. It holds no .bat files (work laptops block them); it's
+# started from VS Code with the Copilot prompt. Run from the repo root:
 #   portable/build.sh [git-ref]   (default: the current checkout)
 # Needs: git, node/npm, python3 + pip, curl, zip. Downloads Python from nuget.org and
 # Windows wheels from PyPI.
@@ -37,7 +38,7 @@ cp -r "$WORK/src/backend" "$APP/backend"
 rm -rf "$APP/backend/programme/tests" "$APP/backend/pytest.ini" "$APP/backend/db.sqlite3"
 find "$APP/backend" -name __pycache__ -prune -exec rm -rf {} +
 cp "$ROOT/portable/portable_settings.py" "$ROOT/portable/portable_urls.py" "$ROOT/portable/baseline_portable.py" "$APP/"
-cp "$ROOT/portable/Start Baseline.bat" "$ROOT/portable/README.txt" "$OUT/"
+cp "$ROOT/portable/README.txt" "$OUT/"
 
 echo "Fetching Windows Python $PY..."
 curl -sSL -o "$WORK/python.nupkg" "https://api.nuget.org/v3-flatcontainer/python/$PY/python.$PY.nupkg"
@@ -47,6 +48,8 @@ rm -rf "$APP/python/Lib/test" "$APP/python/Lib/idlelib" "$APP/python/Lib/tkinter
        "$APP/python/Lib/ensurepip" "$APP/python/include" "$APP/python/libs" "$APP/python/DLLs/_tkinter.pyd" \
        "$APP/python/DLLs/tcl86t.dll" "$APP/python/DLLs/tk86t.dll" "$APP/python/tcl" "$APP/python/Lib/venv" "$APP/python/Lib/lib2to3" "$APP/python/Lib/pydoc_data"
 find "$APP/python" -name __pycache__ -prune -exec rm -rf {} +
+# Python ships one helper .bat file Baseline never uses; leave it out so the zip has none.
+find "$APP/python" -iname "*.bat" -delete
 
 echo "Fetching Windows packages..."
 pip download -q --only-binary=:all: --platform win_amd64 --python-version 3.12 --implementation cp --abi cp312 \

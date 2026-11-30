@@ -7,14 +7,12 @@ network can reach it. It holds made-up demo data only (3 portfolios, 12 products
 
 ## Easiest way: let GitHub Copilot start it
 Open this folder in VS Code and paste the prompt from **COPILOT-PROMPT.md** into
-Copilot Chat (Agent mode). Copilot runs the start command in VS Code's terminal,
-so you don't need to double-click the .bat file.
+Copilot Chat (Agent mode). Copilot runs the start command in VS Code's terminal.
 
 ## Doing it yourself
 In VS Code: Terminal > New Terminal, then run
     & ".\app\python\python.exe" -I -u ".\app\baseline_portable.py"
 and open the address it prints. Sign in with demo / demo. Ctrl+C stops it.
-(Or double-click "Start Baseline.bat" if your laptop allows it.)
 
 ## What's in the folder
 - app/          everything needed to run it: Python, the server code, the built screens
