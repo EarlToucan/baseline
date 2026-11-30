@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Demo mode: the app answers its API from bundled made-up data, so no server is needed.
+exec npx vite --mode demo --port "$PORT" --host "${FIGMA_DEV_SERVER_HOST:-0.0.0.0}" --strictPort

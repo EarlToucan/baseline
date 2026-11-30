@@ -10,6 +10,9 @@ export default defineConfig({
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   server: {
+    // Inside Figma (the code layer) the dev server runs on the port and host Figma gives it,
+    // and is reached through Figma's preview address. Outside Figma nothing changes.
+    ...(process.env.FIGMA ? { port: Number(process.env.PORT), host: process.env.FIGMA_DEV_SERVER_HOST || '0.0.0.0', strictPort: true, allowedHosts: true } : {}),
     proxy: {
       '/api': backend,
       '/admin': backend,
