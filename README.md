@@ -22,7 +22,7 @@ To see Baseline with made-up demo data (sign in with `demo` / `demo`), without t
 
 - **VS Code and GitHub Copilot**: clone this repo in VS Code and paste the prompt in [COPILOT-PROMPT.md](COPILOT-PROMPT.md) into Copilot Chat in Agent mode. Copilot checks for Python and Node.js, builds the screens and starts it. Needs Python 3.10+ and Node.js 20.19+ on the laptop, no admin rights.
 - **GitHub Codespaces** (nothing on the laptop at all): on github.com choose **Code > Codespaces > Create codespace**. It sets itself up (a few minutes the first time), then open the **Ports** tab and click the globe next to 8765.
-- **Portable zip** (Windows, Python bundled): `portable/build_copilot.sh` builds a zip that starts with a double-click.
+- **Portable zip** (Windows, Python bundled): `portable/build_copilot.sh` builds a zip with Python bundled, started from VS Code with its own Copilot prompt (no .bat files).
 
 All three use `portable/baseline_portable.py`: one local server on 127.0.0.1 with its own SQLite database in `data/`, loaded with `load_demo` on first start. Delete `data/` to start again from fresh demo data.
 
