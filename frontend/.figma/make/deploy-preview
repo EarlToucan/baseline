@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+npx tsc -b
+npx vite build --mode demo --base ./
+[[ -d dist ]]
+figma make deploy-preview --build-dir dist
