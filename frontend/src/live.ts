@@ -20,7 +20,8 @@ export function useLive(watch: { products: number[]; programme: boolean }, onNot
   const key = JSON.stringify(watch)
 
   useEffect(() => {
-    if (!enabled) return
+    // Demo builds have no server to listen to.
+    if (!enabled || import.meta.env.VITE_DEMO === '1') return
     let stopped = false, retry = 0, timer = 0, first = true
     const connect = () => {
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/live/`)

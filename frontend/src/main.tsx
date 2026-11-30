@@ -7,8 +7,13 @@ import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import App from './App'
 
-createRoot(document.getElementById('root')!).render(
+const start = () => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 )
+
+// Demo builds (VITE_DEMO=1) answer the API from bundled made-up data, so they need no server.
+// The import only happens in demo builds, so the real app doesn't carry the demo data.
+if (import.meta.env.VITE_DEMO === '1') import('./demo/demoApi').then((m) => { m.install(); start() })
+else start()
