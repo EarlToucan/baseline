@@ -1,6 +1,6 @@
 """Saving, history, clashes, profiles and sharing, through the API the screens will use."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from rest_framework.test import APIClient
@@ -41,9 +41,14 @@ def test_signed_out_people_see_nothing():
 
 def test_new_activity_gets_the_next_code_and_a_history_row(james, product):
     ws = Workstream.objects.create(name="Refactor")
+    # Dates in the future, so "Not started" stays "On track" whenever the test runs
+    # (a fixed start date turned into "Late start" once that day had passed). Both are
+    # weekdays: Excel's variance quirk gives -1 for a weekend end, which reads as behind.
+    monday = date.today() - timedelta(days=date.today().weekday()) + timedelta(days=14)
+    start, end = monday, monday + timedelta(days=4)
     r = client_for(james).post("/api/activities/", {
         "product": product.pk, "workstream": ws.pk, "name": "Build", "status": "Not started",
-        "start": "2026-12-01", "end": "2026-12-18", "baseline_end": "2026-12-18", "on_roadmap": True,
+        "start": start.isoformat(), "end": end.isoformat(), "baseline_end": end.isoformat(), "on_roadmap": True,
     }, format="json")
     assert r.status_code == 201, r.data
     assert r.data["code"] == "P1-02" and r.data["flag"] == "On track"
