@@ -7,13 +7,17 @@
 // bends that picture through the glass. Following the agreed rules, it only animates while
 // the mouse is over it, settles where it is when the mouse leaves (no reset), stops
 // completely when idle, and doesn't move at all for people who ask for reduced motion.
-// Without WebGL it shows the bands with no glass.
+// Without WebGL, or if the graphics card refuses the shader, the same glass is drawn once
+// on the processor (glassFallback.ts): it looks the same but stays still. If the browser
+// takes the graphics card away (a driver reset, sleep, too many tabs), the canvas is
+// replaced and the glass drawn again, instead of leaving an empty wall (fixed 3 Dec).
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import { useTheme } from '@mui/material/styles'
 import { sizes } from '../theme'
 import { GLASS_RAMP, wallBands } from './wallGeometry'
+import { drawGlassWithoutGpu } from './glassFallback'
 
 const FLOW = 160 // how far, in pixels, the dents can drift after the mouse
 
@@ -77,12 +81,16 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
   const colours = [palette.page.portfolio.main, palette.page.product.main, palette.primary.main, palette.status.completed, palette.status.milestone]
   const key = colours.join()
   const box = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null) // the glass, drawn by the graphics card
+  const flat = useRef<HTMLCanvasElement>(null) // the glass drawn without it, or plain bands
+  // Bumped when the browser takes the graphics card away: a fresh canvas, and the glass set
+  // up again. After three losses in one visit, it stops trying and draws without the card.
+  const [lost, setLost] = useState(0)
 
   useEffect(() => {
-    const el = box.current!, out = canvas.current!
+    const el = box.current!, out = canvas.current!, plain = flat.current!
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const gl = glass ? out.getContext('webgl', { antialias: false, preserveDrawingBuffer: true }) : null
+    let gl = glass && lost < 3 ? out.getContext('webgl', { antialias: false, preserveDrawingBuffer: true }) : null
     const picture = document.createElement('canvas')
     const water = { x: 0, y: 0, tx: 0, ty: 0, over: false, t0: 0, raf: 0 }
     let W = 0, H = 0, dpr = 1
@@ -90,44 +98,54 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
     let upload = () => {}
 
     if (gl) {
+      const g = gl
       const shader = (type: number, src: string) => {
-        const s = gl.createShader(type)!
-        gl.shaderSource(s, src)
-        gl.compileShader(s)
+        const s = g.createShader(type)!
+        g.shaderSource(s, src)
+        g.compileShader(s)
         return s
       }
-      const prog = gl.createProgram()!
-      gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT))
-      gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG))
-      gl.linkProgram(prog)
-      gl.useProgram(prog)
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-      const loc = gl.getAttribLocation(prog, 'p')
-      gl.enableVertexAttribArray(loc)
-      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-      const tex = gl.createTexture()
-      gl.bindTexture(gl.TEXTURE_2D, tex)
-      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-      const u = (n: string) => gl.getUniformLocation(prog, n)
-      gl.uniform1fv(u('ramp'), GLASS_RAMP.flat())
-      draw = () => {
-        gl.viewport(0, 0, out.width, out.height)
-        gl.uniform2f(u('offset'), water.x, water.y)
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
-      }
-      upload = () => {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture)
-        const k = W / 1280
-        gl.uniform2f(u('size'), W, H)
-        gl.uniform1f(u('dpr'), dpr)
-        gl.uniform1f(u('freq'), 0.035 / Math.max(k, 0.5))
-        gl.uniform1f(u('scale'), Math.max(40, 130 * k))
+      const prog = g.createProgram()!
+      g.attachShader(prog, shader(g.VERTEX_SHADER, VERT))
+      g.attachShader(prog, shader(g.FRAGMENT_SHADER, FRAG))
+      g.linkProgram(prog)
+      if (!g.getProgramParameter(prog, g.LINK_STATUS)) {
+        // This graphics card can't build the shader: draw the glass without it instead.
+        gl = null
+      } else {
+        g.useProgram(prog)
+        g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer())
+        g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW)
+        const loc = g.getAttribLocation(prog, 'p')
+        g.enableVertexAttribArray(loc)
+        g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0)
+        g.bindTexture(g.TEXTURE_2D, g.createTexture())
+        for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR],
+          [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v)
+        const u = (n: string) => g.getUniformLocation(prog, n)
+        g.uniform1fv(u('ramp'), GLASS_RAMP.flat())
+        draw = () => {
+          g.viewport(0, 0, out.width, out.height)
+          g.uniform2f(u('offset'), water.x, water.y)
+          g.drawArrays(g.TRIANGLE_STRIP, 0, 4)
+        }
+        upload = () => {
+          g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, picture)
+          const k = W / 1280
+          g.uniform2f(u('size'), W, H)
+          g.uniform1f(u('dpr'), dpr)
+          g.uniform1f(u('freq'), 0.035 / Math.max(k, 0.5))
+          g.uniform1f(u('scale'), Math.max(40, 130 * k))
+        }
       }
     }
+    // Only one of the two canvases shows: the graphics card's, or the one drawn without it.
+    out.style.visibility = gl ? 'visible' : 'hidden'
+    plain.style.visibility = gl ? 'hidden' : 'visible'
 
-    const resize = () => {
+    let pending = 0
+    const paint = () => {
+      pending = 0
       const r = el.getBoundingClientRect()
       W = r.width
       H = r.height
@@ -139,10 +157,15 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
         out.height = picture.height
         upload()
         draw()
+      } else if (glass) {
+        drawBands(picture, W, H, dpr, bg, key.split(','))
+        drawGlassWithoutGpu(picture, plain, W, H, dpr)
       } else {
-        drawBands(out, W, H, dpr, bg, key.split(','))
+        drawBands(plain, W, H, dpr, bg, key.split(','))
       }
     }
+    // Drawing without the graphics card takes a moment, so redraw once per frame at most.
+    const resize = () => { if (!pending) pending = requestAnimationFrame(paint) }
 
     // Water: the dents trail the pointer with a slow swell, then settle where they are.
     const step = (t: number) => {
@@ -164,23 +187,29 @@ export default function BrillianceWall({ glass = true }: { glass?: boolean }) {
       kick()
     }
     const leave = () => { water.over = false; kick() }
+    // The browser took the graphics card away: start again on a fresh canvas.
+    const onLost = (e: Event) => { e.preventDefault(); setLost((n) => n + 1) }
 
     const ro = new ResizeObserver(resize)
     ro.observe(el)
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerleave', leave)
+    out.addEventListener('webglcontextlost', onLost)
     return () => {
       ro.disconnect()
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerleave', leave)
+      out.removeEventListener('webglcontextlost', onLost)
       cancelAnimationFrame(water.raf)
+      cancelAnimationFrame(pending)
     }
-  }, [glass, bg, key])
+  }, [glass, bg, key, lost])
 
   return (
     // The wall starts under the top bar, at its line: the bar is see-through below the line on home.
     <Box ref={box} aria-hidden sx={{ position: 'relative', flex: '1 1 auto', minHeight: 0, mt: `${sizes.line - sizes.bar}px`, overflow: 'hidden', bgcolor: 'wall.main' }}>
-      <Box component="canvas" ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      <Box component="canvas" key={lost} ref={canvas} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      <Box component="canvas" ref={flat} sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
     </Box>
   )
 }
