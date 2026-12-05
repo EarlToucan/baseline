@@ -2,7 +2,21 @@
 
 Baseline turns the Programme Template spreadsheet into a web app: products, activities, baselines, flags, Gantt charts, a portfolio roll-up and the Figma CSV export. Everyone sees changes live, and each person keeps their own profiles, which they can share.
 
-This first part is the **backend**: the database, the spreadsheet's rules, the API the screens will use, and live updates. The screens come next (step 3).
+It has a Django backend (the database, the spreadsheet's rules, the API and live updates) and a React + Material UI frontend. Everything shown below is made-up demo data.
+
+## See it
+
+![A one-minute walkthrough: home, Portfolio, Products, Export and Settings](docs/media/baseline-demo.gif)
+
+The animation above is sped up. The full-quality walkthrough (about a minute, 1920 × 1080) is [docs/media/baseline-demo.mp4](docs/media/baseline-demo.mp4).
+
+| | |
+| --- | --- |
+| ![Home: the brilliance wall and the three page rows](docs/media/screenshots/home.png) **Home.** The top bar, the brilliance wall and one row per page. | ![Portfolio: every product's workstreams on one sideways-scrolling Gantt](docs/media/screenshots/portfolio.png) **Portfolio.** Every product's workstreams, flags and headline numbers on one Gantt. |
+| ![Products: one product's activities, edited in the table](docs/media/screenshots/products.png) **Products.** One product's activities, edited straight in the table. | ![Products with Details folded away, leaving more room for the Gantt](docs/media/screenshots/products-gantt.png) **Products, Details folded.** More room for the chart, with baselines and today's line. |
+| ![Export: the Figma CSV with filters, plus MS Project and P6 XML](docs/media/screenshots/export.png) **Export.** The 17-column Figma CSV, plus MS Project and P6 XML, all with the same filters. | ![Settings drops down over the page you are on](docs/media/screenshots/settings.png) **Settings.** Drops down from the gear: themes, timeline and naming, profiles and portfolio sharing. |
+
+Screenshots are taken at 1280 × 800 (shown at 2×). [docs/media/README.md](docs/media/README.md) explains how to take them again after the screens change.
 
 ## What's where
 
