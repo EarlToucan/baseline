@@ -13,9 +13,11 @@ const W = +process.argv[2], H = W === 1920 ? 1080 : 800, S = +process.argv[3] ||
   await p.screenshot({ path: `${out}/home.png` });
   await go(0); await p.screenshot({ path: `${out}/portfolio.png` });
   await go(1); await p.screenshot({ path: `${out}/products.png` });
-  await p.getByRole('button', { name: /^Details/ }).click(); await p.waitForTimeout(900);
+  // Columns > "Just ID, Activity and Flag" leaves the most room for the Gantt; "Show all" puts them back.
+  const columns = async (choice) => { await p.getByRole('button', { name: /^Columns/ }).click(); await p.getByRole('menuitem', { name: choice }).click(); await p.keyboard.press('Escape'); await p.waitForTimeout(900); };
+  await columns('Just ID, Activity and Flag');
   await p.screenshot({ path: `${out}/products-gantt.png` });
-  await p.getByRole('button', { name: /^Details/ }).click(); await p.waitForTimeout(500);
+  await columns('Show all');
   await go(2); await p.screenshot({ path: `${out}/export.png` });
   await go(0); await p.getByLabel('Settings', { exact: true }).first().click(); await p.waitForTimeout(1500);
   await p.screenshot({ path: `${out}/settings.png` });
