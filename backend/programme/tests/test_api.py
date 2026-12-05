@@ -1,6 +1,6 @@
 """Saving, history, clashes, profiles and sharing, through the API the screens will use."""
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from rest_framework.test import APIClient
@@ -43,7 +43,9 @@ def test_new_activity_gets_the_next_code_and_a_history_row(james, product):
     ws = Workstream.objects.create(name="Refactor")
     r = client_for(james).post("/api/activities/", {
         "product": product.pk, "workstream": ws.pk, "name": "Build", "status": "Not started",
-        "start": "2026-12-01", "end": "2026-12-18", "baseline_end": "2026-12-18", "on_roadmap": True,
+        # Dates are relative to today: a fixed start date would turn into "Late start" once it passed.
+        "start": str(date.today() + timedelta(days=7)), "end": str(date.today() + timedelta(days=24)),
+        "baseline_end": str(date.today() + timedelta(days=24)), "on_roadmap": True,
     }, format="json")
     assert r.status_code == 201, r.data
     assert r.data["code"] == "P1-02" and r.data["flag"] == "On track"
