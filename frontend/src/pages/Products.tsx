@@ -159,6 +159,15 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
   }
 
   // Add a row at the end, or `count` rows straight after `after` (each after the one before).
+  // Right-click > Delete row. Links to and from it go too; the other codes stay as they are.
+  const remove = async (a: Activity) => {
+    try {
+      await api(`activities/${a.id}/`, { method: 'DELETE' })
+      setNote(`Deleted ${a.code} ${a.name}.`)
+    } catch (e) { setNote(`${a.code}: ${problem(e)}`) }
+    setReload((n) => n + 1)
+  }
+
   const add = async (after?: Activity, count = 1) => {
     if (productId === null) return
     const w = after ? undefined : workstreams.find((x) => x.name === ws)?.id
@@ -300,7 +309,7 @@ export function useProducts({ on, tick, productId, setProductId, W }: Args): { h
           ? <Typography sx={{ p: 4, color: 'text.secondary' }}>{inWs.length ? 'No rows match the filters.' : canEdit ? 'No activities yet. Use Add activity to start.' : 'No activities yet.'}</Typography>
           : phone ? <ActivityCards rows={visible} range={gantt} today={today} selected={null} onPick={() => {}} />
           : <ActivityGrid rows={visible} allRows={inWs} workstreams={workstreams} range={gantt} today={today} fy={settings?.fy_start_month ?? 4}
-              view={view} onView={setView} fresh={fresh} readOnly={!canEdit} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} problem={setNote} />}
+              view={view} onView={setView} fresh={fresh} readOnly={!canEdit} onChange={change} onLinks={setLinks} onPaste={paste} onInsert={add} onDelete={remove} problem={setNote} />}
       </Box>
     </Box>
   )
