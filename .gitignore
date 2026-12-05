@@ -11,3 +11,5 @@ dist/
 /data/
 /Baseline-portable.zip
 /Baseline-for-Copilot.zip
+docs/media/capture/shots-*/
+docs/media/capture/video/
