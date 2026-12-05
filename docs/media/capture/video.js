@@ -28,9 +28,14 @@ const W = 1920, H = 1080;
   await p.mouse.click(900, 1062); await w(2200);
   // hover a bar to light its dependencies
   await glide(1650, 510, 30); await w(1500);
-  await clickAt(p.getByRole('button', { name: /^Details/ })); await w(1200);
-  await glide(680, 510, 30); await w(1500);
-  await clickAt(p.getByRole('button', { name: /^Details/ })); await w(800);
+  // right-click a row shows Delete row (Escape closes it; nothing is deleted)
+  await glide(200, 586, 30); await p.mouse.click(200, 586, { button: 'right' }); await w(1400); await p.keyboard.press('Escape'); await w(500);
+  // Columns > "Just ID, Activity and Flag" gives the Gantt the room, then Show all
+  const columns = async (choice) => { await clickAt(p.getByRole('button', { name: /^Columns/ })); await w(700);
+    await clickAt(p.getByRole('menuitem', { name: choice })); await p.keyboard.press('Escape'); await w(1200); };
+  await columns('Just ID, Activity and Flag');
+  await glide(700, 510, 30); await w(1500);
+  await columns('Show all');
   // Export
   await glide(900, 1072, 30); await w(800); await p.mouse.click(900, 1072); await w(2200);
   await clickAt(p.getByRole('radio', { name: 'MS Project' })); await w(1200);
@@ -38,7 +43,7 @@ const W = 1920, H = 1080;
   await clickAt(p.getByRole('radio', { name: 'CSV' })); await w(1000);
   // Settings: try the themes, then close without saving
   await clickAt(p.getByLabel('Settings', { exact: true }).first()); await w(1500);
-  for (const t of ['Ultraviolet', 'Daylight', 'Graphite', 'Baseline']) { await clickAt(p.locator('button', { hasText: new RegExp('^' + t + '$') }).first()); await w(1100); }
+  for (const t of ['Ultraviolet', 'Daylight', 'Graphite', 'Baseline']) { await clickAt(p.locator('section[aria-label="Settings"] button', { hasText: new RegExp('^' + t + '$') }).first()); await w(1100); }
   await clickAt(p.getByLabel('Settings', { exact: true }).first()); await w(1200);
   await clickAt(p.getByLabel('Baseline home')); await w(1500);
   await glide(1000, 450, 40); await w(1000);
