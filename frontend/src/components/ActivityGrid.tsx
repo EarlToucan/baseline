@@ -8,6 +8,7 @@
 // - "Depends on" takes links such as "P1-02, P1-03 SS +2".
 // - Hover the line between two rows: it opens around a plus. Click to add a row there,
 //   or press and drag down to add several; the codes below move down.
+// - Right-click a row to delete it (a second click confirms; there's no undo).
 // - Click a column heading to sort, filter or hide it; Columns on the page bar brings
 //   hidden ones back.
 // - Hover a bar: everything it depends on stays lit, the rest fades, and the chain
@@ -49,6 +50,7 @@ type Props = {
   onLinks: (a: Activity, text: string) => void
   onPaste: (a: Activity, field: string, text: string) => void
   onInsert: (after: Activity, count: number) => void
+  onDelete: (a: Activity) => void
   problem: (message: string) => void
 }
 
@@ -232,6 +234,7 @@ function ColumnHead({ c, rows, ws, view, onView }: { c: Column; rows: Activity[]
 export function ActivityGrid(p: Props) {
   const [hover, setHover] = useState<number | null>(null)
   const [adding, setAdding] = useState<{ after: number; n: number } | null>(null) // rows being dragged open
+  const [rowMenu, setRowMenu] = useState<{ a: Activity; x: number; y: number; sure: boolean } | null>(null) // right-click
   const shown = COLUMNS.filter((c) => !p.view.hidden.includes(c.key))
   const cols: Col[] = shown.map((c) => ({ key: c.key, width: c.width, align: c.align,
     label: <ColumnHead c={c} rows={p.allRows} ws={p.workstreams} view={p.view} onView={p.onView} /> }))
@@ -264,6 +267,12 @@ export function ActivityGrid(p: Props) {
       out.push({
         key: a.id, cells,
         dim: !!lit && hover !== a.id && !lit.all.has(a.id),
+        // Right-click: the row menu. Inside a cell you're typing in, the browser's own menu (copy, paste) stays.
+        onContextMenu: p.readOnly ? undefined : (e) => {
+          if ((e.target as HTMLElement).closest('input, textarea')) return
+          e.preventDefault()
+          setRowMenu({ a, x: e.clientX, y: e.clientY, sure: false })
+        },
         className: onPath ? 'critical' : undefined,
         seam: p.readOnly ? undefined : <Seam width={L} after={a} count={adding?.after === a.id ? adding.n : null}
           onDrag={(n) => setAdding(n === null ? null : { after: a.id, n })} onAdd={(n) => p.onInsert(a, n)} />,
@@ -287,5 +296,22 @@ export function ActivityGrid(p: Props) {
     }
   }
   if (!shown.length) return <Typography sx={{ p: 4, color: 'text.secondary' }}>Every column is hidden. Use Columns to show some again.</Typography>
-  return <GanttGrid label="Activities" cols={cols} rows={out} range={p.range} fy={p.fy} today={p.today} />
+  return (
+    <>
+      <GanttGrid label="Activities" cols={cols} rows={out} range={p.range} fy={p.fy} today={p.today} />
+      <Menu open={!!rowMenu} onClose={() => setRowMenu(null)} anchorReference="anchorPosition"
+        anchorPosition={rowMenu ? { top: rowMenu.y, left: rowMenu.x } : undefined}>
+        <ListSubheader sx={{ fontFamily: fonts.mono, fontSize: 11, lineHeight: '28px' }}>{rowMenu?.a.code} {rowMenu?.a.name}</ListSubheader>
+        {/* Deleting can't be undone, so the first click only asks. */}
+        <MenuItem onClick={() => {
+          if (!rowMenu) return
+          if (!rowMenu.sure) return setRowMenu({ ...rowMenu, sure: true })
+          p.onDelete(rowMenu.a)
+          setRowMenu(null)
+        }} sx={rowMenu?.sure ? { color: 'error.main', fontWeight: 500 } : undefined}>
+          {rowMenu?.sure ? 'Click again to delete. This can’t be undone' : 'Delete row'}
+        </MenuItem>
+      </Menu>
+    </>
+  )
 }
