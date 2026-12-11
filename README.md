@@ -103,3 +103,11 @@ Nothing in the code changes; only the settings above do.
 3. **Azure Cache for Redis**: needed once there is more than one copy of the app. Put its address in `REDIS_URL`. For very large numbers of open pages, Azure Web PubSub can take over holding the connections.
 4. **Azure Key Vault**: holds `DJANGO_SECRET_KEY` and the database password. App Service reads them as settings.
 5. **Microsoft Entra ID**: single sign-on replaces the local passwords, and an Entra group can decide who is an admin. This gets added with the screens.
+
+## Licence
+
+Baseline is **source-available, not open source**. You're welcome to read the code, run it, and change it for personal use, study, research, or at a charity, school or public body. You **may not use it commercially** (for example selling it, hosting it as a paid service, or using it to run a business) without written permission from the author.
+
+The full terms are the [PolyForm Noncommercial License 1.0.0](LICENSE.md). If you'd like to use Baseline commercially, get in touch with James Middleton through GitHub ([@EarlToucan](https://github.com/EarlToucan)).
+
+Copyright (c) 2026 James Middleton.
