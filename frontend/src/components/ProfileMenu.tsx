@@ -21,7 +21,7 @@ export default function ProfileMenu({ user, onClose, onSignOut }: { user: User; 
 
   const items: Item[] = [
     ...(user.is_staff ? [{ label: 'Admin', note: 'Admins only', href: '/admin/' }] : []),
-    // The links for these get added once the company pages exist.
+    // The links for these get added once those pages exist.
     { label: 'User guide', note: 'Not linked yet' },
     { label: 'SharePoint', note: 'Not linked yet' },
     { label: 'Log out', onClick: onSignOut },

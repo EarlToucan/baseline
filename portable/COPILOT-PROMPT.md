@@ -32,7 +32,7 @@ folder (the one that holds "app" and "source"):
        py -m venv "$env:USERPROFILE\baseline-venv"
        & "$env:USERPROFILE\baseline-venv\Scripts\python.exe" -m pip install -r ".\app\requirements.txt"
        & "$env:USERPROFILE\baseline-venv\Scripts\python.exe" -u ".\app\baseline_portable.py"
-     (If pip can't reach the internet, tell me. It may need the company proxy.)
+     (If pip can't reach the internet, tell me. It may need a network proxy.)
    - If no Python is available at all, stop and tell me plainly. Don't try to
      install anything that needs admin rights.
 

@@ -1,6 +1,6 @@
 // The pieces of a home row after the page name: the recent items, in fixed-width
 // columns so they line up from row to row (the newest one bold, the next ones
-// faded), and the selector on the right ("OPEN | Resourcing App ▾").
+// faded), and the selector on the right ("OPEN | Desk Booking App ▾").
 
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'

@@ -17,7 +17,7 @@ def c():
 
 @pytest.fixture
 def acts():
-    p = Product.objects.create(code="P1", name="Resourcing App")
+    p = Product.objects.create(code="P1", name="Desk Booking App")
     q = Product.objects.create(code="P2", name="Hub")
     return {code: Activity.objects.create(product=prod, code=code, name=code)
             for prod, code in [(p, "P1-01"), (p, "P1-02"), (p, "P1-03"), (q, "P2-01")]}

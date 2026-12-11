@@ -9,12 +9,12 @@ import { createTheme, type Theme } from '@mui/material/styles'
 import { isLight, mix, onColour, type Colours } from './colours'
 
 export const fonts = {
-  // Stand-in for the brand font (Bienvenue), which is added after the POC.
+  // Inter Tight for all text.
   sans: '"Inter Tight", "Helvetica Neue", Helvetica, Arial, sans-serif',
   mono: '"IBM Plex Mono", ui-monospace, Menlo, monospace',
 }
 
-// Fixed brand pieces.
+// Fixed decorative pieces.
 export const brand = {
   brilliance: ['#B9FF00', '#94CE0D', '#7BAE16', '#537924', '#39572D'],
 }

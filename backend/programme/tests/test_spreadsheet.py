@@ -1,4 +1,5 @@
-"""Import the real template and check every calculated value against what Excel saved."""
+"""Import the template (a made-up test copy with no hidden file details) and check every
+calculated value against what Excel saved."""
 
 from pathlib import Path
 
@@ -19,8 +20,8 @@ def imported():
 
 def test_import_brings_in_every_product_and_activity(imported):
     assert list(Product.objects.values_list("code", "name")) == [
-        ("P1", "Resourcing App"), ("P2", "Delivery Excellence Hub"),
-        ("P3", "Export Control Agent"), ("P4", "Chronos")]
+        ("P1", "Desk Booking App"), ("P2", "Beacon Hub"),
+        ("P3", "Compass Assistant"), ("P4", "Atlas")]
     assert Activity.objects.count() == 49
 
 
@@ -49,7 +50,7 @@ def test_csv_has_the_exact_17_figma_columns(imported):
 
 def test_export_filters(imported):
     everything = services.export_rows({"include": "All items"})
-    chronos = services.export_rows({"include": "All items", "product": "Chronos"})
+    atlas = services.export_rows({"include": "All items", "product": "Atlas"})
     assert len(everything) == 49
-    assert chronos and all(r["product"] == "Chronos" for r in chronos)
+    assert atlas and all(r["product"] == "Atlas" for r in atlas)
     assert all(r["start"] <= "2026-12-31" for r in services.export_rows({"to": "2026-12-31"}))

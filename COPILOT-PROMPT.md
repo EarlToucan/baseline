@@ -36,7 +36,7 @@ use "npm.cmd" instead.
      npm ci
      npm run build
      cd ..
-   If pip or npm can't reach the internet, tell me: it may need the company proxy.
+   If pip or npm can't reach the internet, tell me: it may need a network proxy.
 
 4. Start Baseline. It's a server, so run it in its own terminal and leave it running:
      & "$env:USERPROFILE\baseline-venv\Scripts\python.exe" -u ".\portable\baseline_portable.py"

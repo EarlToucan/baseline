@@ -28,7 +28,7 @@ def sam():
 
 @pytest.fixture
 def product():
-    p = Product.objects.create(code="P1", name="Resourcing App")
+    p = Product.objects.create(code="P1", name="Desk Booking App")
     Activity.objects.create(product=p, code="P1-01", name="Planning", status="In progress",
                             start=date(2026, 11, 1), end=date(2026, 12, 11),
                             baseline_end=date(2026, 12, 11), on_roadmap=True)
@@ -98,7 +98,7 @@ def test_everyone_gets_a_default_profile(sam):
 
 
 def test_sharing_a_profile_to_use_or_edit(james, sam):
-    p = Profile.objects.create(owner=james, name="Board view", filters={"product": "Chronos"})
+    p = Profile.objects.create(owner=james, name="Board view", filters={"product": "Atlas"})
     jc, sc = client_for(james), client_for(sam)
     assert [x["name"] for x in sc.get("/api/profiles/").data] == []
 
@@ -108,7 +108,7 @@ def test_sharing_a_profile_to_use_or_edit(james, sam):
     assert sc.patch(f"/api/profiles/{p.pk}/", {"name": "Mine"}, format="json").status_code == 403
 
     copy = sc.post(f"/api/profiles/{p.pk}/copy/", {}, format="json").data
-    assert copy["owner"]["username"] == "sam" and copy["filters"] == {"product": "Chronos"}
+    assert copy["owner"]["username"] == "sam" and copy["filters"] == {"product": "Atlas"}
 
     jc.post(f"/api/profiles/{p.pk}/share/", {"user": sam.pk, "can_edit": True}, format="json")
     assert sc.patch(f"/api/profiles/{p.pk}/", {"name": "Board v2"}, format="json").status_code == 200
@@ -129,7 +129,7 @@ def test_only_admins_share_with_everyone(james, sam):
 def test_csv_download(james, product):
     r = client_for(james).get("/api/export.csv")
     assert r["Content-Type"].startswith("text/csv")
-    assert r.content.decode().splitlines()[1].startswith("P1-01,Resourcing App,,Planning")
+    assert r.content.decode().splitlines()[1].startswith("P1-01,Desk Booking App,,Planning")
 
 
 def test_sign_in_and_out():
@@ -149,7 +149,7 @@ def test_sign_in_and_out():
 
 
 def test_portfolio_can_include_items_off_the_roadmap(james):
-    p = Product.objects.create(code="P2", name="Chronos")
+    p = Product.objects.create(code="P2", name="Atlas")
     ws = Workstream.objects.create(name="Tranche 1")
     for code, roadmap in (("P2-01", True), ("P2-02", False)):
         Activity.objects.create(product=p, workstream=ws, code=code, name=code, status="Not started",

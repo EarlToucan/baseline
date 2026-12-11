@@ -15,7 +15,7 @@ pytestmark = pytest.mark.django_db
 def c():
     c = APIClient()
     c.force_authenticate(User.objects.create_user("james"))
-    p = Product.objects.create(code="P1", name="Resourcing App")
+    p = Product.objects.create(code="P1", name="Desk Booking App")
     a = Activity.objects.create(product=p, code="P1-01", name="Plan", status="Completed", start=date(2026, 11, 2),
                                 end=date(2026, 11, 13), baseline_end=date(2026, 11, 13), on_roadmap=True, sort_order=1)
     b = Activity.objects.create(product=p, code="P1-02", name="Build", status="In progress", percent_complete=40,
@@ -32,7 +32,7 @@ def test_ms_project_file_has_the_tasks_and_the_link(c):
     ns = {"m": "http://schemas.microsoft.com/project"}
     root = ET.fromstring(r.content)
     names = [t.findtext("m:Name", namespaces=ns) for t in root.iterfind("m:Tasks/m:Task", ns)]
-    assert names == ["Resourcing App", "Plan", "Build"]  # off-roadmap row left out, like the CSV
+    assert names == ["Desk Booking App", "Plan", "Build"]  # off-roadmap row left out, like the CSV
     build = root.findall("m:Tasks/m:Task", ns)[2]
     assert build.findtext("m:PercentComplete", namespaces=ns) == "40"
     assert build.findtext("m:PredecessorLink/m:Type", namespaces=ns) == "1"

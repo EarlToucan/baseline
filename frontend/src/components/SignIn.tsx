@@ -1,4 +1,4 @@
-// Sign-in for the proof of concept. At work this is replaced by company sign-in (Entra ID).
+// Sign-in for the proof of concept. A real deployment would swap this for single sign-on (Entra ID).
 
 import { useState, type FormEvent } from 'react'
 import Box from '@mui/material/Box'

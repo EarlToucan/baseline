@@ -31,8 +31,8 @@ async def test_signed_out_pages_are_turned_away():
 
 async def test_a_save_reaches_pages_watching_that_product():
     james = await sync_to_async(User.objects.create_user)("james", first_name="James", last_name="M")
-    p = await sync_to_async(Product.objects.create)(code="P1", name="Resourcing App")
-    other = await sync_to_async(Product.objects.create)(code="P2", name="Chronos")
+    p = await sync_to_async(Product.objects.create)(code="P1", name="Desk Booking App")
+    other = await sync_to_async(Product.objects.create)(code="P2", name="Atlas")
 
     watcher = await connect(james)
     await watcher.send_json_to({"action": "watch", "products": [p.pk]})
@@ -53,7 +53,7 @@ async def test_nobody_hears_who_else_is_looking():
     # James asked (28 Nov) for no who's-here: watching a product sends nothing to others.
     james = await sync_to_async(User.objects.create_user)("james")
     sam = await sync_to_async(User.objects.create_user)("sam")
-    p = await sync_to_async(Product.objects.create)(code="P1", name="Resourcing App")
+    p = await sync_to_async(Product.objects.create)(code="P1", name="Desk Booking App")
     j = await connect(james)
     await j.send_json_to({"action": "watch", "products": [p.pk]})
     s = await connect(sam)

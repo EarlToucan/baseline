@@ -102,7 +102,7 @@ Nothing in the code changes; only the settings above do.
 2. **Azure App Service (Linux, Python)**: runs the app with the start command `daphne -b 0.0.0.0 -p 8000 config.asgi:application`. Turn on **Web sockets** in its configuration. Add copies (scale out) as users grow.
 3. **Azure Cache for Redis**: needed once there is more than one copy of the app. Put its address in `REDIS_URL`. For very large numbers of open pages, Azure Web PubSub can take over holding the connections.
 4. **Azure Key Vault**: holds `DJANGO_SECRET_KEY` and the database password. App Service reads them as settings.
-5. **Microsoft Entra ID**: company sign-in replaces the local passwords, and an Entra group can decide who is an admin. This gets added with the screens.
+5. **Microsoft Entra ID**: single sign-on replaces the local passwords, and an Entra group can decide who is an admin. This gets added with the screens.
 
 ## Licence
 
