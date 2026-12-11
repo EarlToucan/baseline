@@ -41,7 +41,7 @@ Frontend, from `frontend/` (needs the backend running):
 - Palette: https://claude.ai/artifact/7wxLzHHBwwFjJZyYXCqKXb (ice #F2F8FA paper, navy #192D38 ink, slate #5A6D7A, lime #B9FF00 for "now").
 - Brilliance arcs: hard-edged concentric steps #B9FF00 #94CE0D #7BAE16 #537924 #39572D on navy. Decoration only, never on data.
 - Layout: hairline-ruled Swiss grid (inspired by grids.obys.agency). Rules, not cards and shadows.
-- Font: Inter Tight as a stand-in. 
+- Font: Inter Tight.
 - On the home page the top bar takes the wall's navy and has no rule under it, so bar and wall read as one surface. (28 Nov)
 - Logo (chosen 27 Nov, version L11): BASELINE in caps, letters opened up (+8% tracking), cut horizontally through the middle. BASE stays whole; the top half of LINE sits 15% of a letter ahead. A line runs from the B to 150% of the word width. Page: https://claude.ai/artifact/Uwqy5KNUCv2RsZC2jsQk5G
 - The logo line colour follows the current page: Home = the text colour, each page = its page colour, Settings = the action colour (lime). Red is never a page colour; it's kept for warnings.
