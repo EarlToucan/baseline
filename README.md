@@ -4,6 +4,20 @@ Baseline turns the Programme Template spreadsheet into a web app: products, acti
 
 It has a Django backend (the database, the spreadsheet's rules, the API and live updates) and a React + Material UI frontend. Everything shown below is made-up demo data.
 
+## How it fits together
+
+![Baseline system architecture: the React + MUI web app talks to Django on Azure App Service over HTTPS and a WebSocket; Django reads and writes PostgreSQL, passes live-update notes through Redis, and will reach Entra ID and a swappable AI model](docs/media/diagrams/architecture.png)
+
+The browser app talks to one Django server (Daphne) over HTTPS for the API and a WebSocket for live updates. The API holds the spreadsheet rules and saves to PostgreSQL (SQLite on a laptop). When something changes it sends a note through Redis, and Django Channels passes it to every open page. Items marked "planned" (single sign-on and the AI service layer, where an admin picks the model) aren't built yet.
+
+## How it was designed
+
+![Baseline design process: wireframe concepts reviewed on a board, feedback logged and turned into rules, then one pull request per change, checked with tests and screenshots before merging](docs/media/diagrams/design-process.png)
+
+Every page started as a low-fi wireframe. Thirty concepts were reviewed on a board where comments were pinned to the screens. Each agreed change was then planned, built on its own branch and merged as one pull request once the tests and screenshot checks passed. Every comment is logged, and lasting preferences become rules in [CLAUDE.md](CLAUDE.md) so the next concept starts from them.
+
+Both diagrams were drawn in FigJam and exported here.
+
 ## See it
 
 ![A one-minute walkthrough: home, Portfolio, Products, Export and Settings](docs/media/baseline-demo.gif)
