@@ -1,4 +1,5 @@
-"""Import the real template and check every calculated value against what Excel saved."""
+"""Import the template (a made-up test copy with no hidden file details) and check every
+calculated value against what Excel saved."""
 
 from pathlib import Path
 
