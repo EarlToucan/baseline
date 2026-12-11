@@ -14,7 +14,7 @@ export const fonts = {
   mono: '"IBM Plex Mono", ui-monospace, Menlo, monospace',
 }
 
-// Fixed brand pieces.
+// Fixed decorative pieces.
 export const brand = {
   brilliance: ['#B9FF00', '#94CE0D', '#7BAE16', '#537924', '#39572D'],
 }
